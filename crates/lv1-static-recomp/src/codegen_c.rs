@@ -69,7 +69,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::OrAxMem16 { addr } | IrOp::XorAxMem16 { addr } | IrOp::AndAxMem16 { addr } => {
                 out.push_str("    { uint16_t value;\n");
                 emit_mem_read(&mut out, *addr, "value");
-                match ins.op {
+                match &ins.op {
                     IrOp::OrAxMem16 { .. } => out.push_str("      ax=(uint16_t)(ax|value);\n"),
                     IrOp::XorAxMem16 { .. } => out.push_str("      ax=(uint16_t)(ax^value);\n"),
                     IrOp::AndAxMem16 { .. } => out.push_str("      ax=(uint16_t)(ax&value);\n"),
