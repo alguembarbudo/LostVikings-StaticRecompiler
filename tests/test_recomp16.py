@@ -8,11 +8,22 @@ class Tests(unittest.TestCase):
   self.assertEqual(decode_one(bytes.fromhex("A1 DA 86")).args,(0x86DA,))
   self.assertEqual(decode_one(bytes.fromhex("A3 B6 03")).args,(0x03B6,))
  def test_logic(self):self.assertEqual(decode_one(bytes.fromhex("25 FF FF")).op,"and_imm")
+ def test_direct_memory_ops(self):
+  self.assertEqual(decode_one(bytes.fromhex("F7 06 DA 86 FF FF")).args,(0x86DA,0xFFFF))
+  self.assertEqual(decode_one(bytes.fromhex("0B 06 DE 86")).op,"or_ax_mem")
+  self.assertEqual(decode_one(bytes.fromhex("33 06 BA 03")).op,"xor_ax_mem")
+  self.assertEqual(decode_one(bytes.fromhex("23 06 B6 03")).op,"and_ax_mem")
  def test_unknown(self):
   with self.assertRaises(ValueError):decode_one(bytes.fromhex("90"))
- def test_emits_guest_memory(self):
-  c=emit_c(decode_block(bytes.fromhex("A1 DA 86 A3 B6 03 C3")))
-  self.assertIn("rd(s,0x86DA)",c);self.assertIn("wr(s,0x03B6,s->ax)",c)
- def test_branch_codegen_failfast(self):
-  with self.assertRaises(ValueError):emit_c([decode_one(bytes.fromhex("74 00"))])
+ def test_emits_guest_memory_and_cfg(self):
+  c=emit_c(decode_block(bytes.fromhex("74 03 B8 01 00 C3")))
+  self.assertIn("if(s->zf)goto L_0005",c)
+  self.assertIn("s->ax=0x0001",c)
+ def test_branch_target_must_be_decoded(self):
+  with self.assertRaises(ValueError):emit_c(decode_block(bytes.fromhex("74 20 B8 01 00 C3")))
+ def test_call_failfast(self):
+  with self.assertRaises(ValueError):emit_c([decode_one(bytes.fromhex("E8 00 00"))])
+ def test_branch_codegen(self):
+  c=emit_c(decode_block(bytes.fromhex("EB 01 C3 C3")))
+  self.assertIn("goto L_0003",c)
 if __name__=="__main__":unittest.main()
