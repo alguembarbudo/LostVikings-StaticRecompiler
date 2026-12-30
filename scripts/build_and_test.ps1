@@ -1,4 +1,4 @@
-﻿param()
+param()
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $root) { $root = (Get-Location).Path }
@@ -17,12 +17,17 @@ if ($LASTEXITCODE -ne 0) { throw "host compile failed" }
 & .\out\test_candidate_a_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed" }
 
-Write-Host "== aarch64 compile (object) =="
+Write-Host "== guest runtime helper tests =="
+& $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime tests/runtime/test_guest_rt.c -o out/test_guest_rt_host.exe
+if ($LASTEXITCODE -ne 0) { throw "guest runtime host compile failed" }
+& .\out\test_guest_rt_host.exe
+if ($LASTEXITCODE -ne 0) { throw "guest runtime tests failed" }
+
+Write-Host "== aarch64 compile (objects only) =="
 $a64 = "C:\devkitPro\devkitA64\bin\aarch64-none-elf-gcc.exe"
 if (!(Test-Path $a64)) { throw "aarch64 gcc not found: $a64" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_a.c -o out/generated_candidate_a.aarch64.o
-if ($LASTEXITCODE -ne 0) { throw "aarch64 compile failed" }
-& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c tests/differential/test_candidate_a.c -o out/test_candidate_a.aarch64.o
-if ($LASTEXITCODE -ne 0) { throw "aarch64 test compile failed" }
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed" }
+& $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 Write-Host "AARCH64_OBJECTS_OK"
-
