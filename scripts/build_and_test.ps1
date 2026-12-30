@@ -1,0 +1,28 @@
+﻿param()
+$ErrorActionPreference = "Stop"
+$root = Split-Path -Parent $PSScriptRoot
+if (-not $root) { $root = (Get-Location).Path }
+Set-Location $root
+New-Item -ItemType Directory -Force -Path out | Out-Null
+
+Write-Host "== generate C =="
+cargo run -q -p lv1-static-recomp -- emit-c --candidate-a --allow-call-stub | Set-Content -Encoding UTF8 out/generated_candidate_a.c
+
+Write-Host "== host compile+run differential =="
+$mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
+$env:PATH = "C:\devkitPro\msys2\mingw64\bin;C:\devkitPro\msys2\usr\bin;" + $env:PATH
+if (!(Test-Path $mingw)) { throw "mingw gcc not found: $mingw" }
+& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_a.c out/generated_candidate_a.c -o out/test_candidate_a_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host compile failed" }
+& .\out\test_candidate_a_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host differential tests failed" }
+
+Write-Host "== aarch64 compile (object) =="
+$a64 = "C:\devkitPro\devkitA64\bin\aarch64-none-elf-gcc.exe"
+if (!(Test-Path $a64)) { throw "aarch64 gcc not found: $a64" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_a.c -o out/generated_candidate_a.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 compile failed" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c tests/differential/test_candidate_a.c -o out/test_candidate_a.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 test compile failed" }
+Write-Host "AARCH64_OBJECTS_OK"
+
