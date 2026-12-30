@@ -1,4 +1,4 @@
-# Audit ? LV1 `VIKINGS.EXE` (DOS MZ)
+# Audit — LV1 `VIKINGS.EXE` (DOS MZ)
 
 Status: **read-only static inspection** (no execution, no extraction).  
 Evidence: direct bytes/header parsing from local file.
@@ -20,16 +20,17 @@ Evidence: direct bytes/header parsing from local file.
 - `IP:CS` (entry) = `0000:0000` (linear entry in load module = 0x0)
 - `e_lfarlc` (reloc table offset) = 0x003E (62)
 - `e_ovno` = 0
-- `e_lfanew` = 0x00540000 (outside file; no PE/NE/LE signature) ? not corruption evidence by itself.
+- `e_lfanew` = 0x00540000 (outside file; no PE/NE/LE signature) — not corruption evidence by itself.
 
 ## Relocations (93)
 - First 10: (seg 0, off 0x54), (0,0x62), (0,0x6A), (0,0x6F), (0,0x89), (0,0x97), (0,0x9F), (0,0xA4), (0,0xBE), (0,0xC9)
 - Last 5: (0,0x78BB), (0,0x790B), (0,0x7947), (0,0x7958), (0,0x797C)
-- All relocation segments observed as 0 (sampled full table).
+- **Correction from the subsequent full-table review:** relocation segment fields are not all zero; observed values include `0x0000` and `0x0BAD`. The table must retain the original segment:offset pair as evidence. Do not assume `segment*16+offset` is the runtime address for every relocation without first establishing the executable's load model and segment-register state.
+- Example relocation with segment `0x0BAD`: arithmetic `0x0BAD*16 + offset = 0x0BF18`; corresponding file offset reported as `0x0C118`. This is a mapping calculation, **not proof of runtime DS/base semantics**.
 
 ## Entry bytes (load module offset 0x0)
 `E8 45 29 E8 83 29 E8 AF 2A E8 55 75 E8 F0 67 E8 91 2C E8 A3 08 E8 68 10 C7 06 9C A3 01 00 E8 31 ...`
-- Decodes as a chain of near `CALL rel16` instructions (16-bit) ? consistent with DOS real-mode MZ code.
+- Decodes as a chain of near `CALL rel16` instructions (16-bit) — consistent with DOS real-mode MZ code, but not sufficient alone to prove the complete runtime memory model.
 
 ## Extender/packer markers
 - No `DOS/4G`, `Rational Systems`, `PMODEW`, `CauseWay`, `DOSX`, `PKLITE`, `LZEXE`, `EXEPACK` markers detected in initial scan. (Not a total proof; deeper scan needed.)
@@ -45,6 +46,6 @@ Evidence: direct bytes/header parsing from local file.
 - **Hypothesis (to validate):** conventional real-mode DOS executable (no extender payload). Needs segment/load-image reconstruction and control-flow confirmation.
 
 ## Next static steps
-1. Reconstruct load image with relocations applied (conceptually) and map segments.
-2. Disassemble entry chain and identify small leaf function with clear bounds/ABI/state effect.
-3. Define oracle for that function (register/memory in/out) for PoC.
+1. Reconstruct load image and relocation targets while preserving every original segment:offset entry.
+2. Resolve loader/load-model assumptions and segment-register state; distinguish file offsets, load-module offsets, and runtime addresses.
+3. Validate the selected small function's boundaries, CFG, input/output state, and dependencies before authorizing lifting or backend implementation.
