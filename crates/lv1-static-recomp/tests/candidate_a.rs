@@ -76,6 +76,9 @@ fn emit_aarch64_uses_segmented_runtime_contract() {
     assert!(asm.contains("strh w11, [x0, #16]")); // IP on RET
     assert!(asm.contains("strh w10, [x0, #14]")); // SP on RET
     assert!(asm.contains("BLOCKED: unresolved CALL to 0x2EF8"));
+    assert!(asm.contains("cbz x0, .Lnull_state"));
+    assert!(asm.contains("movz x9, #0x10, lsl #16"));
+    assert!(asm.contains("b.lo .Lbad_args"));
 }
 
 #[test]

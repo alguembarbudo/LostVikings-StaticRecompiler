@@ -99,6 +99,8 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
     let _ = writeln!(out, "{}:", opts.function_name);
     out.push_str("    stp x29, x30, [sp, #-16]!\n");
     out.push_str("    mov x29, sp\n");
+    out.push_str("    cbz x0, .Lnull_state\n    cbz x1, .Lbad_args\n");
+    out.push_str("    movz x9, #0x10, lsl #16 // GUEST_MEM_MIN_SIZE = 1 MiB\n    cmp x2, x9\n    b.lo .Lbad_args\n");
     emit_load_ax(&mut out);
     let _ = writeln!(out, "    b .Lloc_{:04X}", opts.entry_offset);
 
@@ -188,6 +190,13 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
 
     out.push_str(".Lmem_fault:\n");
     emit_fail(&mut out, 2);
+    out.push_str(".Lbad_args:\n");
+    out.push_str("    mov w9, #1\n");
+    let _ = writeln!(out, "    strb w9, [x0, #{}]", OFF_HALTED);
+    out.push_str("    mov w9, #2\n");
+    let _ = writeln!(out, "    strh w9, [x0, #{}]", OFF_ERROR_CODE);
+    out.push_str("    b .Lret\n");
+    out.push_str(".Lnull_state:\n    b .Lret\n");
     out.push_str(".Lret:\n");
     out.push_str("    ldp x29, x30, [sp], #16\n");
     out.push_str("    ret\n");
