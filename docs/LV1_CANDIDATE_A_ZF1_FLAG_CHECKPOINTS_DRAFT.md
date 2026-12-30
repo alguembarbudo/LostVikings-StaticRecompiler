@@ -23,10 +23,10 @@ Values are shown as `CF OF ZF SF PF`; AF is **U** (undefined) after TEST and eac
 
 | Case | TEST result | TEST flags | OR result (AX) | OR flags | XOR result (AX) | XOR flags | AND result (AX) | AND flags |
 |---|---:|---|---:|---|---:|---|---:|---|
-| V1 | 0000 | 0 0 1 0 1 | 00F3 | 0 0 0 0 1 | 00A9 | 0 0 0 0 0 | 00A1 |
-| V2 | 0000 | 0 0 1 0 1 | 0000 | 0 0 1 0 1 | FFFF | 0 0 0 1 1 | 0000 |
-| V3 | 0000 | 0 0 1 0 1 | FFFF | 0 0 0 1 1 | FFFF | 0 0 0 1 1 | 0000 |
-| V4 | 0000 | 0 0 1 0 1 | 8001 | 0 0 0 1 0 | FFFF | 0 0 0 1 1 | 8001 |
+| V1 | 0000 | 0 0 1 0 1 | 00F3 | 0 0 0 0 1 | 00A9 | 0 0 0 0 1 | 00A1 | 0 0 0 0 0 |
+| V2 | 0000 | 0 0 1 0 1 | 0000 | 0 0 1 0 1 | FFFF | 0 0 0 1 1 | 0000 | 0 0 1 0 1 |
+| V3 | 0000 | 0 0 1 0 1 | FFFF | 0 0 0 1 1 | FFFF | 0 0 0 1 1 | FFFF | 0 0 0 1 1 |
+| V4 | 0000 | 0 0 1 0 1 | 8001 | 0 0 0 1 0 | FFFF | 0 0 0 1 1 | 8001 | 0 0 0 1 0 |
 
 Correction note: the table's XOR/AND results must be interpreted with each case's initial `03BA` and the freshly stored `03B6`; it is a checkpoint table, not a substitute for the full memory-state vector.
 
