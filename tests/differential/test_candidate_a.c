@@ -1,19 +1,10 @@
-﻿#include <stdint.h>
+#include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include "guest_rt.h"
 
 /* Generated AOT function (compiled/linked together) */
-typedef struct {
-    uint16_t ax;
-    uint16_t ip;
-    uint16_t sp;
-    uint8_t zf, sf, pf, cf, of;
-    uint8_t af_defined;
-    uint8_t af;
-    uint8_t halted;
-    uint16_t error_code;
-} GuestState;
 void candidate_a(GuestState* s, uint8_t* mem, size_t mem_len);
 
 static uint16_t ref_rd16(const uint8_t* mem, uint16_t addr) {
@@ -34,7 +25,7 @@ static void ref_set_flags(GuestState* s, uint16_t v) {
 
 /* Independent reference for ZF=1 path only (no CALL). */
 static void ref_candidate_a_zf1(GuestState* s, uint8_t* mem, size_t mem_len) {
-    if (!s || !mem || mem_len < 0x10000) { if (s) { s->halted=1; s->error_code=2; } return; }
+    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }
     uint16_t ax = 0;
     s->ip = 0x2352;
     /* TEST [86DA],FFFF */
@@ -79,7 +70,7 @@ static void check_u16(uint16_t got, uint16_t exp, const char* msg) {
 static void run_case(const char* name, uint16_t mem86da, uint16_t mem86de, uint16_t mem03ba, uint16_t mem03b6_init,
                      uint16_t exp_ax, uint16_t exp_03b6, uint16_t exp_03b8, uint16_t exp_03ba,
                      uint8_t exp_zf, uint8_t exp_sf, uint8_t exp_pf, uint8_t exp_cf, uint8_t exp_of) {
-    uint8_t mem_aot[0x10000]; uint8_t mem_ref[0x10000];
+    uint8_t mem_aot[GUEST_MEM_MIN_SIZE]; uint8_t mem_ref[GUEST_MEM_MIN_SIZE];
     memset(mem_aot, 0, sizeof(mem_aot)); memset(mem_ref, 0, sizeof(mem_ref));
     GuestState aot; memset(&aot,0,sizeof(aot)); aot.sp=0xFFFE;
     GuestState ref; memset(&ref,0,sizeof(ref)); ref.sp=0xFFFE;
@@ -91,8 +82,8 @@ static void run_case(const char* name, uint16_t mem86da, uint16_t mem86de, uint1
     ref_wr16(mem_aot, 0x03B6, mem03b6_init); ref_wr16(mem_ref, 0x03B6, mem03b6_init);
     ref_wr16(mem_aot, 0x03B8, 0xBEEF); ref_wr16(mem_ref, 0x03B8, 0xBEEF);
 
-    candidate_a(&aot, mem_aot, sizeof(mem_aot)); /* AOT-generated (with CALL stub blocked) */
-    ref_candidate_a_zf1(&ref, mem_ref, sizeof(mem_ref));
+    aot.ds=0; aot.ss=0;\n    candidate_a(&aot, mem_aot, sizeof(mem_aot)); /* AOT-generated (with CALL stub blocked) */
+    ref.ds=0; ref.ss=0;\n    ref_candidate_a_zf1(&ref, mem_ref, sizeof(mem_ref));
 
     printf("CASE %s\n", name);
     check(aot.halted==1, "aot halted");
@@ -117,11 +108,11 @@ static void run_case(const char* name, uint16_t mem86da, uint16_t mem86de, uint1
 }
 
 static void test_case4_blocked(void) {
-    uint8_t mem[0x10000]; memset(mem,0,sizeof(mem));
+    uint8_t mem[GUEST_MEM_MIN_SIZE]; memset(mem,0,sizeof(mem));
     GuestState s; memset(&s,0,sizeof(s)); s.sp=0xFFFE;
     ref_wr16(mem, s.sp, 0x1234);
     ref_wr16(mem, 0x86DA, 0x0001); /* ZF=0 => would take CALL path */
-    candidate_a(&s, mem, sizeof(mem));
+    s.ds=0; s.ss=0;\n    candidate_a(&s, mem, sizeof(mem));
     printf("CASE case4_zf0_blocked\n");
     check(s.halted==1, "halted");
     check(s.error_code==1, "error_code==1 blocked call");
