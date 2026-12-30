@@ -1,0 +1,39 @@
+# OS/editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Python
+__pycache__/
+*.pyc
+
+# Local analysis artifacts / protected inputs
+/originals/
+/inputs/
+/dumps/
+/traces/
+/out/
+/tmp/
+*.exe
+*.EXE
+*.com
+*.COM
+*.dll
+*.DLL
+*.dat
+*.DAT
+*.bin
+*.BIN
+*.iso
+*.img
+*.nro
+*.elf
+
+# Keep evidence manifests/hashes
+!docs/*.md
+!docs/**/*.md
