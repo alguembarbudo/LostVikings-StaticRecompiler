@@ -79,6 +79,22 @@ fn emit_aarch64_uses_segmented_runtime_contract() {
 }
 
 #[test]
+fn emit_aarch64_wraps_each_word_byte_and_uses_shared_memory_fault() {
+    let program = ir::IrProgram {
+        start_offset: 0x1000,
+        instrs: vec![
+            ir::IrInstr { source_offset: 0x1000, source_len: 3, op: IrOp::LoadAxMem16 { addr: 0xFFFF } },
+            ir::IrInstr { source_offset: 0x1003, source_len: 1, op: IrOp::RetNear },
+        ],
+    };
+    let asm = codegen_aarch64::generate_aarch64(&program, &codegen_aarch64::AArch64Options::default()).expect("emit");
+    assert!(asm.contains("mov w10, #0x0000"), "second byte must use wrapped 16-bit offset");
+    assert!(asm.contains("b.hs .Lmem_fault"));
+    assert!(asm.contains(".Lmem_fault:"));
+    assert!(!asm.contains(".Lmemerr_"));
+}
+
+#[test]
 fn decode_rejects_unknown_opcode() {
     let mut buf = candidate_buf();
     buf[0x2352] = 0xFF; // unsupported

@@ -61,33 +61,25 @@ fn emit_set_flags_from_w11(out: &mut String) {
 }
 
 // Reads 16-bit word from DS:addr into w11. Clobbers w9,w10,w12,w13,w14. On error branches to fail.
-fn emit_read16_ds(out: &mut String, addr: u16, ok_label: &str) {
-    let _ = writeln!(out, "    // read16 DS:0x{:04X}", addr);
+// Bytewise real-mode access: offset wraps at 16 bits and each physical byte wraps at 20 bits.
+fn emit_read16_ds(out: &mut String, addr: u16) {
+    let next = addr.wrapping_add(1);
     let _ = writeln!(out, "    ldrh w9, [x0, #{}]      // ds", OFF_DS);
     let _ = writeln!(out, "    mov w10, #0x{:04X}", addr);
-    out.push_str("    add w12, w10, w9, lsl #4\n");
-    out.push_str("    and w12, w12, #0xFFFFF\n");
-    out.push_str("    add w13, w12, #1\n");
-    out.push_str("    cmp x13, x2\n");
-    let _ = writeln!(out, "    b.hs .Lmemerr_{}", ok_label);
-    out.push_str("    add x14, x1, x12\n");
-    out.push_str("    ldrb w11, [x14]\n");
-    out.push_str("    ldrb w12, [x14, #1]\n");
-    out.push_str("    orr w11, w11, w12, lsl #8\n");
+    out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n    cmp x12, x2\n    b.hs .Lmem_fault\n");
+    out.push_str("    add x14, x1, x12\n    ldrb w11, [x14]\n");
+    let _ = writeln!(out, "    mov w10, #0x{:04X}", next);
+    out.push_str("    add w13, w10, w9, lsl #4\n    and w13, w13, #0xFFFFF\n    cmp x13, x2\n    b.hs .Lmem_fault\n");
+    out.push_str("    add x14, x1, x13\n    ldrb w12, [x14]\n    orr w11, w11, w12, lsl #8\n");
 }
-fn emit_write16_ds(out: &mut String, addr: u16, ok_label: &str) {
-    let _ = writeln!(out, "    // write16 DS:0x{:04X} = AX", addr);
+fn emit_write16_ds(out: &mut String, addr: u16) {
+    let next = addr.wrapping_add(1);
     let _ = writeln!(out, "    ldrh w9, [x0, #{}]      // ds", OFF_DS);
     let _ = writeln!(out, "    mov w10, #0x{:04X}", addr);
-    out.push_str("    add w12, w10, w9, lsl #4\n");
-    out.push_str("    and w12, w12, #0xFFFFF\n");
-    out.push_str("    add w13, w12, #1\n");
-    out.push_str("    cmp x13, x2\n");
-    let _ = writeln!(out, "    b.hs .Lmemerr_{}", ok_label);
-    out.push_str("    add x14, x1, x12\n");
-    out.push_str("    strb w2, [x14]\n");
-    out.push_str("    lsr w12, w2, #8\n");
-    out.push_str("    strb w12, [x14, #1]\n");
+    out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n    cmp x12, x2\n    b.hs .Lmem_fault\n");
+    let _ = writeln!(out, "    mov w10, #0x{:04X}", next);
+    out.push_str("    add w13, w10, w9, lsl #4\n    and w13, w13, #0xFFFFF\n    cmp x13, x2\n    b.hs .Lmem_fault\n");
+    out.push_str("    add x14, x1, x12\n    strb w2, [x14]\n    lsr w11, w2, #8\n    add x14, x1, x13\n    strb w11, [x14]\n");
 }
 
 pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<String, CodegenError> {
@@ -113,34 +105,33 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
     for ins in &program.instrs {
         let _ = writeln!(out, ".Lloc_{:04X}:", ins.source_offset);
         emit_store_ip(&mut out, ins.source_offset);
-        let lab = format!("{:04X}", ins.source_offset);
         match &ins.op {
             IrOp::MovAxImm16(imm) => { let _ = writeln!(out, "    mov w2, #0x{:04X}", imm); }
             IrOp::LoadAxMem16 { addr } => {
-                emit_read16_ds(&mut out, *addr, &lab);
+                emit_read16_ds(&mut out, *addr);
                 out.push_str("    mov w2, w11\n");
             }
             IrOp::StoreAxMem16 { addr } => {
-                emit_write16_ds(&mut out, *addr, &lab);
+                emit_write16_ds(&mut out, *addr);
             }
             IrOp::TestMemImm16 { addr, imm } => {
-                emit_read16_ds(&mut out, *addr, &lab);
+                emit_read16_ds(&mut out, *addr);
                 let _ = writeln!(out, "    mov w12, #0x{:04X}", imm);
                 out.push_str("    and w11, w11, w12\n");
                 emit_set_flags_from_w11(&mut out);
             }
             IrOp::OrAxMem16 { addr } => {
-                emit_read16_ds(&mut out, *addr, &lab);
+                emit_read16_ds(&mut out, *addr);
                 out.push_str("    orr w2, w2, w11\n    uxth w2, w2\n    mov w11, w2\n");
                 emit_set_flags_from_w11(&mut out);
             }
             IrOp::XorAxMem16 { addr } => {
-                emit_read16_ds(&mut out, *addr, &lab);
+                emit_read16_ds(&mut out, *addr);
                 out.push_str("    eor w2, w2, w11\n    uxth w2, w2\n    mov w11, w2\n");
                 emit_set_flags_from_w11(&mut out);
             }
             IrOp::AndAxMem16 { addr } => {
-                emit_read16_ds(&mut out, *addr, &lab);
+                emit_read16_ds(&mut out, *addr);
                 out.push_str("    and w2, w2, w11\n    uxth w2, w2\n    mov w11, w2\n");
                 emit_set_flags_from_w11(&mut out);
             }
@@ -148,7 +139,6 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 let _ = writeln!(out, "    ldrb w3, [x0, #{}]    // ZF", OFF_ZF);
                 let _ = writeln!(out, "    cbnz w3, .Lloc_{:04X}", target_offset);
                 let _ = writeln!(out, "    b .Lloc_{:04X}", fallthrough_offset);
-                // error label for this instruction if memory ops were used (none for JZ)
                 continue;
             }
             IrOp::CallRel16 { target_offset, return_offset } => {
@@ -165,20 +155,13 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 return Err(CodegenError{reason:"CALL should have been rejected".into()});
             }
             IrOp::RetNear => {
-                out.push_str("    // RET near: pop from SS:SP (real-mode segmented)\n");
+                out.push_str("    // RET near: read return IP from SS:SP with real-mode wrapping\n");
                 let _ = writeln!(out, "    ldrh w9, [x0, #{}]      // ss", OFF_SS);
                 let _ = writeln!(out, "    ldrh w10, [x0, #{}]     // sp", OFF_SP);
-                out.push_str("    add w12, w10, w9, lsl #4\n");
-                out.push_str("    and w12, w12, #0xFFFFF\n");
-                out.push_str("    add w13, w12, #1\n");
-                out.push_str("    cmp x13, x2\n");
-                let _ = writeln!(out, "    b.hs .Lmemerr_{}", lab);
-                out.push_str("    add x14, x1, x12\n");
-                out.push_str("    ldrb w11, [x14]\n");
-                out.push_str("    ldrb w12, [x14, #1]\n");
-                out.push_str("    orr w11, w11, w12, lsl #8\n");
-                out.push_str("    add w10, w10, #2\n");
-                out.push_str("    uxth w10, w10\n");
+                out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n    cmp x12, x2\n    b.hs .Lmem_fault\n");
+                out.push_str("    add w11, w10, #1\n    uxth w11, w11\n    add w13, w11, w9, lsl #4\n    and w13, w13, #0xFFFFF\n    cmp x13, x2\n    b.hs .Lmem_fault\n");
+                out.push_str("    add x14, x1, x12\n    ldrb w11, [x14]\n    add x14, x1, x13\n    ldrb w12, [x14]\n    orr w11, w11, w12, lsl #8\n");
+                out.push_str("    add w10, w10, #2\n    uxth w10, w10\n");
                 let _ = writeln!(out, "    strh w10, [x0, #{}]", OFF_SP);
                 let _ = writeln!(out, "    strh w11, [x0, #{}]", OFF_IP);
                 emit_store_ax(&mut out);
@@ -192,9 +175,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
         }
         let next = ins.source_offset.wrapping_add(ins.source_len);
         let _ = writeln!(out, "    b .Lloc_{:04X}", next);
-        // per-instruction memory error label (only meaningful if mem access used; harmless if unused? no, unused label warning maybe)
-        let _ = writeln!(out, ".Lmemerr_{}:", lab);
-        emit_fail(&mut out, 2);
+
     }
     let end = program.instrs.last().map(|i| i.source_offset.wrapping_add(i.source_len)).unwrap_or(opts.entry_offset);
     let _ = writeln!(out, ".Lloc_{:04X}:", end);
@@ -205,6 +186,8 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
     let _ = writeln!(out, "    strh w9, [x0, #{}]", OFF_ERROR_CODE);
     out.push_str("    b .Lret\n");
 
+    out.push_str(".Lmem_fault:\n");
+    emit_fail(&mut out, 2);
     out.push_str(".Lret:\n");
     out.push_str("    ldp x29, x30, [sp], #16\n");
     out.push_str("    ret\n");
