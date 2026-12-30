@@ -34,7 +34,7 @@ Notation: initial words are shown before execution. All unspecified memory is un
 |---|---:|---:|---:|---:|---:|---:|---:|
 | V1 | 0000 | 00F3 | 005A | 00F3 | 00A1 | 00F3 | 00F3 |
 | V2 | 0000 | 0000 | FFFF | 0000 | 0000 | 0000 | 0000 |
-| V3 | 0000 | FFFF | 0000 | FFFF | 0000 | FFFF | FFFF |
+| V3 | 0000 | FFFF | 0000 | FFFF | FFFF | FFFF | FFFF |
 | V4 | 0000 | 8001 | 7FFE | 8001 | 0000 | 8001 | 8001 |
 
 ### Hand-check for V1
