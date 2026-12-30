@@ -1,0 +1,188 @@
+﻿use lv1_static_recomp::decoder::{self, Instr, X86Reg16};
+use lv1_static_recomp::ir::{self, IrOp};
+use lv1_static_recomp::{codegen_aarch64, codegen_c, decode_candidate_a, lower_candidate_a, CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START};
+
+fn candidate_buf() -> Vec<u8> {
+    let mut buf = vec![0u8; (CANDIDATE_A_END as usize) + 2];
+    let start = CANDIDATE_A_START as usize;
+    buf[start..start + CANDIDATE_A_BYTES.len()].copy_from_slice(CANDIDATE_A_BYTES);
+    buf
+}
+
+#[test]
+fn decode_candidate_a_has_14_instructions_and_expected_shape() {
+    let decoded = decode_candidate_a().expect("decode");
+    assert_eq!(decoded.len(), 14);
+    assert_eq!(decoded[0].offset, 0x2352);
+    assert_eq!(decoded[0].len, 3);
+    assert!(matches!(decoded[0].instr, Instr::MovRegImm16 { reg: X86Reg16::AX, imm: 0x0000 }));
+    assert!(matches!(decoded[1].instr, Instr::TestMemAbsImm16 { addr: 0x86DA, imm: 0xFFFF }));
+    assert!(matches!(decoded[2].instr, Instr::JzRel8 { disp: 6, target: 0x2363 }));
+    assert!(matches!(decoded[3].instr, Instr::CallRel16 { disp, target: 0x2EF8, return_ip: 0x2360 } if disp == 0x0B98));
+    assert!(matches!(decoded[4].instr, Instr::MovRegMemAbs16 { reg: X86Reg16::AX, addr: 0x86DC }));
+    assert!(matches!(decoded[5].instr, Instr::OrRegMemAbs16 { reg: X86Reg16::AX, addr: 0x86DE }));
+    assert!(matches!(decoded[6].instr, Instr::MovMemAbsReg16 { addr: 0x03B6, reg: X86Reg16::AX }));
+    assert!(matches!(decoded[13].instr, Instr::RetNear));
+    let end_next = decoded.last().unwrap().offset + decoded.last().unwrap().len;
+    assert_eq!(end_next, CANDIDATE_A_END + 1);
+}
+
+#[test]
+fn lower_candidate_a_preserves_semantic_ops() {
+    let irp = lower_candidate_a().expect("lower");
+    assert_eq!(irp.start_offset, 0x2352);
+    assert_eq!(irp.instrs.len(), 14);
+    assert!(matches!(irp.instrs[2].op, IrOp::Jz { target_offset: 0x2363, fallthrough_offset: 0x235D }));
+    assert!(matches!(irp.instrs[3].op, IrOp::CallRel16 { target_offset: 0x2EF8, return_offset: 0x2360 }));
+    assert!(matches!(irp.instrs[13].op, IrOp::RetNear));
+}
+
+#[test]
+fn emit_c_fails_fast_on_unresolved_call() {
+    let irp = lower_candidate_a().expect("lower");
+    let opts = codegen_c::CodegenOptions::default();
+    let err = codegen_c::generate_c(&irp, &opts).expect_err("must fail fast on unresolved CALL");
+    assert!(err.to_string().contains("CALL"), "err={err}");
+}
+
+#[test]
+fn emit_c_allows_explicit_blocked_stub_and_contains_branch() {
+    let irp = lower_candidate_a().expect("lower");
+    let opts = codegen_c::CodegenOptions { allow_call_failfast_stub: true, ..Default::default() };
+    let c = codegen_c::generate_c(&irp, &opts).expect("emit c");
+    assert!(c.contains("goto loc_2363"));
+    assert!(c.contains("goto loc_235D"));
+    assert!(c.contains("BLOCKED: unresolved CALL to 0x2EF8"));
+    assert!(c.contains("rd16(mem, 0x86DA)"));
+    assert!(c.contains("wr16(mem, 0x03B8, ax)"));
+}
+
+#[test]
+fn emit_aarch64_fails_fast_on_unresolved_call() {
+    let irp = lower_candidate_a().expect("lower");
+    let opts = codegen_aarch64::AArch64Options::default();
+    let err = codegen_aarch64::generate_aarch64(&irp, &opts).expect_err("must fail fast");
+    assert!(err.to_string().contains("CALL"));
+}
+
+#[test]
+fn decode_rejects_unknown_opcode() {
+    let mut buf = candidate_buf();
+    buf[0x2352] = 0xFF; // unsupported
+    let err = decoder::decode_range(&buf, 0x2352, 0x237E).expect_err("must fail");
+    assert!(err.to_string().contains("unsupported opcode"));
+}
+
+// --- ZF=1 executable/reference path tests (no CALL) ---
+// We build a ZF=1-only slice by removing the CALL+MOV AX,[86DC] path and keeping the taken-branch target.
+// This is an explicit constrained harness for the documented ZF=1 case, not a claim about full function.
+
+fn lower_zf1_slice() -> ir::IrProgram {
+    // Decode full candidate, then keep only instructions on ZF=1 path: 0,1,2,5,6,7,8,9,10,11,12,13
+    let decoded = decode_candidate_a().expect("decode");
+    let keep: Vec<u16> = vec![0x2352,0x2355,0x235B,0x2363,0x2367,0x236A,0x236D,0x2371,0x2375,0x2378,0x237B,0x237E];
+    let filtered: Vec<_> = decoded.into_iter().filter(|d| keep.contains(&d.offset)).collect();
+    assert_eq!(filtered.len(), 12);
+    ir::lower(&filtered).expect("lower")
+}
+
+#[derive(Clone, Debug)]
+struct GuestState { ax:u16, ip:u16, sp:u16, zf:u8,sf:u8,pf:u8,cf:u8,of:u8, halted:bool, error:u16, mem:Vec<u8> }
+impl GuestState {
+    fn new() -> Self { Self{ax:0,ip:0,sp:0xFFFE,zf:0,sf:0,pf:0,cf:0,of:0,halted:false,error:0,mem:vec![0u8;0x10000]} }
+    fn wr16(&mut self, addr:u16, v:u16){ let a=addr as usize; self.mem[a]=(v&0xFF) as u8; self.mem[a+1]=((v>>8)&0xFF) as u8; }
+    fn rd16(&self, addr:u16)->u16{ let a=addr as usize; (self.mem[a] as u16) | ((self.mem[a+1] as u16)<<8) }
+}
+
+fn set_flags(s:&mut GuestState, v:u16){
+    s.zf = if v==0 {1} else {0};
+    s.sf = if (v&0x8000)!=0 {1} else {0};
+    let p=(v as u8).count_ones();
+    s.pf = if p%2==0 {1} else {0};
+    s.cf=0; s.of=0;
+}
+
+// Small reference evaluator for TEST/ALU/MOV/JZ/RET subset ONLY (used in tests to validate ZF=1 vectors).
+fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
+    // map by offset
+    use std::collections::BTreeMap;
+    let mut map: BTreeMap<u16, &ir::IrInstr> = BTreeMap::new();
+    for ins in &program.instrs { map.insert(ins.source_offset, ins); }
+    let mut ip = program.start_offset;
+    for _ in 0..100 {
+        let ins = *map.get(&ip).expect("ip must be in program");
+        s.ip = ins.source_offset;
+        match ins.op {
+            IrOp::MovAxImm16(v) => { s.ax=v; ip = ins.source_offset + ins.source_len; }
+            IrOp::LoadAxMem16{addr} => { s.ax=s.rd16(addr); ip = ins.source_offset + ins.source_len; }
+            IrOp::StoreAxMem16{addr} => { s.wr16(addr, s.ax); ip = ins.source_offset + ins.source_len; }
+            IrOp::TestMemImm16{addr,imm} => { let tmp = s.rd16(addr) & imm; set_flags(s,tmp); ip = ins.source_offset + ins.source_len; }
+            IrOp::OrAxMem16{addr} => { s.ax = s.ax | s.rd16(addr); set_flags(s,s.ax); ip = ins.source_offset + ins.source_len; }
+            IrOp::XorAxMem16{addr} => { s.ax = s.ax ^ s.rd16(addr); set_flags(s,s.ax); ip = ins.source_offset + ins.source_len; }
+            IrOp::AndAxMem16{addr} => { s.ax = s.ax & s.rd16(addr); set_flags(s,s.ax); ip = ins.source_offset + ins.source_len; }
+            IrOp::Jz{target_offset, fallthrough_offset} => { ip = if s.zf==1 { target_offset } else { fallthrough_offset }; }
+            IrOp::CallRel16{..} => { s.halted=true; s.error=1; return; }
+            IrOp::RetNear => { let ret=s.rd16(s.sp); s.sp = s.sp.wrapping_add(2); s.ip=ret; s.halted=true; s.error=0; return; }
+        }
+    }
+    panic!("did not halt");
+}
+
+fn run_zf1_case(mem86da:u16, mem86de:u16, mem03ba:u16, mem03b6_init:u16) -> GuestState {
+    let prog = lower_zf1_slice();
+    let mut s = GuestState::new();
+    s.sp = 0xFFFE;
+    s.wr16(s.sp, 0x1234); // return address
+    s.wr16(0x86DA, mem86da);
+    s.wr16(0x86DC, 0xDEAD); // irrelevant on ZF=1
+    s.wr16(0x86DE, mem86de);
+    s.wr16(0x03BA, mem03ba);
+    s.wr16(0x03B6, mem03b6_init);
+    s.wr16(0x03B8, 0xBEEF);
+    eval_zf1(&prog, &mut s);
+    s
+}
+
+#[test]
+fn vector_case1_zf1() {
+    let s = run_zf1_case(0x0000, 0x0000, 0x0000, 0xFFFF);
+    assert!(s.halted); assert_eq!(s.error,0);
+    assert_eq!(s.ax,0x0000); assert_eq!(s.rd16(0x03B6),0x0000); assert_eq!(s.rd16(0x03B8),0x0000); assert_eq!(s.rd16(0x03BA),0x0000);
+    assert_eq!((s.zf,s.sf,s.pf,s.cf,s.of),(1,0,1,0,0));
+    assert_eq!(s.ip,0x1234); assert_eq!(s.sp,0x0000);
+}
+
+#[test]
+fn vector_case2_zf1() {
+    let s = run_zf1_case(0x0000, 0x1234, 0xFFFF, 0x0000);
+    assert!(s.halted); assert_eq!(s.error,0);
+    assert_eq!(s.ax,0x1234); assert_eq!(s.rd16(0x03B6),0x1234); assert_eq!(s.rd16(0x03B8),0x0000); assert_eq!(s.rd16(0x03BA),0x1234);
+    assert_eq!((s.zf,s.sf,s.pf,s.cf,s.of),(1,0,1,0,0));
+    assert_eq!(s.ip,0x1234);
+}
+
+#[test]
+fn vector_case3_zf1() {
+    let s = run_zf1_case(0x0000, 0xAAAA, 0x5555, 0x0000);
+    assert!(s.halted); assert_eq!(s.error,0);
+    assert_eq!(s.ax,0xAAAA); assert_eq!(s.rd16(0x03B6),0xAAAA); assert_eq!(s.rd16(0x03B8),0xAAAA); assert_eq!(s.rd16(0x03BA),0xAAAA);
+    assert_eq!((s.zf,s.sf,s.pf,s.cf,s.of),(0,1,1,0,0));
+    assert_eq!(s.ip,0x1234);
+}
+
+#[test]
+fn vector_case4_zf0_is_blocked_by_unresolved_call() {
+    // Full candidate includes CALL; AOT codegen must fail fast (no fake semantics).
+    let irp = lower_candidate_a().expect("lower");
+    let err = codegen_c::generate_c(&irp, &codegen_c::CodegenOptions::default()).unwrap_err();
+    assert!(err.to_string().contains("CALL"));
+    // Also prove the path is taken dynamically when ZF=0.
+    let mut s = GuestState::new();
+    s.sp=0xFFFE; s.wr16(s.sp,0x1234);
+    s.wr16(0x86DA, 0x0001); // ZF=0
+    s.wr16(0x86DE,0xAAAA); s.wr16(0x03BA,0x5555);
+    eval_zf1(&irp, &mut s); // reference evaluator hits CALL and halts with error
+    assert!(s.halted);
+    assert_eq!(s.error, 1, "must fail fast on unresolved CALL");
+}
+

@@ -1,0 +1,3 @@
+﻿[workspace]
+members = ["crates/lv1-static-recomp"]
+resolver = "2"

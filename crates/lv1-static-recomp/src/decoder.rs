@@ -1,0 +1,137 @@
+﻿use std::fmt;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum X86Reg16 {
+    AX,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Instr {
+    MovRegImm16 { reg: X86Reg16, imm: u16 },
+    MovRegMemAbs16 { reg: X86Reg16, addr: u16 },
+    MovMemAbsReg16 { addr: u16, reg: X86Reg16 },
+    TestMemAbsImm16 { addr: u16, imm: u16 },
+    OrRegMemAbs16 { reg: X86Reg16, addr: u16 },
+    XorRegMemAbs16 { reg: X86Reg16, addr: u16 },
+    AndRegMemAbs16 { reg: X86Reg16, addr: u16 },
+    JzRel8 { disp: i8, target: u16 },
+    CallRel16 { disp: i16, target: u16, return_ip: u16 },
+    RetNear,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodedInstr {
+    pub offset: u16,
+    pub len: u16,
+    pub bytes: Vec<u8>,
+    pub instr: Instr,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DecodeError {
+    pub offset: u16,
+    pub byte: u8,
+    pub reason: String,
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "decode error at 0x{:04X} (byte 0x{:02X}): {}", self.offset, self.byte, self.reason)
+    }
+}
+impl std::error::Error for DecodeError {}
+
+pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError> {
+    let i = offset as usize;
+    if i >= bytes.len() {
+        return Err(DecodeError { offset, byte: 0, reason: "out of bounds".into() });
+    }
+    let b0 = bytes[i];
+    match b0 {
+        0xB8 => {
+            if i + 3 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV AX,imm16".into()}); }
+            let imm = u16::from_le_bytes([bytes[i+1], bytes[i+2]]);
+            Ok(DecodedInstr{offset, len:3, bytes: bytes[i..i+3].to_vec(), instr: Instr::MovRegImm16{reg:X86Reg16::AX, imm}})
+        }
+        0xA1 => {
+            if i + 3 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV AX,[disp16]".into()}); }
+            let addr = u16::from_le_bytes([bytes[i+1], bytes[i+2]]);
+            Ok(DecodedInstr{offset, len:3, bytes: bytes[i..i+3].to_vec(), instr: Instr::MovRegMemAbs16{reg:X86Reg16::AX, addr}})
+        }
+        0xA3 => {
+            if i + 3 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV [disp16],AX".into()}); }
+            let addr = u16::from_le_bytes([bytes[i+1], bytes[i+2]]);
+            Ok(DecodedInstr{offset, len:3, bytes: bytes[i..i+3].to_vec(), instr: Instr::MovMemAbsReg16{addr, reg:X86Reg16::AX}})
+        }
+        0x0B => {
+            if i + 4 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated OR".into()}); }
+            let modrm = bytes[i+1];
+            if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported OR modrm 0x{modrm:02X} (only 0x06 AX,[disp16])")}); }
+            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+            Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::OrRegMemAbs16{reg:X86Reg16::AX, addr}})
+        }
+        0x33 => {
+            if i + 4 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated XOR".into()}); }
+            let modrm = bytes[i+1];
+            if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported XOR modrm 0x{modrm:02X}")}); }
+            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+            Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::XorRegMemAbs16{reg:X86Reg16::AX, addr}})
+        }
+        0x23 => {
+            if i + 4 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated AND".into()}); }
+            let modrm = bytes[i+1];
+            if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported AND modrm 0x{modrm:02X}")}); }
+            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+            Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::AndRegMemAbs16{reg:X86Reg16::AX, addr}})
+        }
+        0xF7 => {
+            if i + 6 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated TEST".into()}); }
+            let modrm = bytes[i+1];
+            let regop = (modrm >> 3) & 7;
+            if modrm != 0x06 || regop != 0 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported F7 modrm 0x{modrm:02X} (only TEST [disp16],imm16 /0 modrm=06)")}); }
+            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+            let imm = u16::from_le_bytes([bytes[i+4], bytes[i+5]]);
+            Ok(DecodedInstr{offset, len:6, bytes: bytes[i..i+6].to_vec(), instr: Instr::TestMemAbsImm16{addr, imm}})
+        }
+        0x74 => {
+            if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated JZ".into()}); }
+            let disp = bytes[i+1] as i8;
+            let next = offset.wrapping_add(2);
+            let target = (next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::JzRel8{disp, target}})
+        }
+        0xE8 => {
+            if i + 3 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated CALL".into()}); }
+            let disp = i16::from_le_bytes([bytes[i+1], bytes[i+2]]);
+            let next = offset.wrapping_add(3);
+            let target = (next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset, len:3, bytes: bytes[i..i+3].to_vec(), instr: Instr::CallRel16{disp, target, return_ip: next}})
+        }
+        0xC3 => {
+            Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::RetNear})
+        }
+        _ => Err(DecodeError{offset, byte:b0, reason:format!("unsupported opcode 0x{b0:02X}")}),
+    }
+}
+
+pub fn decode_range(bytes: &[u8], start: u16, end_inclusive: u16) -> Result<Vec<DecodedInstr>, DecodeError> {
+    let mut out = Vec::new();
+    let mut off = start;
+    let end = end_inclusive as usize;
+    while (off as usize) <= end {
+        let ins = decode_one(bytes, off)?;
+        let next = off.wrapping_add(ins.len);
+        out.push(ins);
+        if (off as usize) == end { break; }
+        off = next;
+        if (off as usize) > end + 1 {
+            return Err(DecodeError{offset: off, byte: 0, reason: "decode overran end of range".into()});
+        }
+    }
+    let last = out.last().ok_or_else(|| DecodeError{offset:start, byte:0, reason:"empty decode".into()})?;
+    let next = last.offset.wrapping_add(last.len);
+    if next as usize != end + 1 {
+        return Err(DecodeError{offset: next, byte: 0, reason: format!("decode ended at 0x{next:04X}, expected 0x{:04X}", end+1)});
+    }
+    Ok(out)
+}
