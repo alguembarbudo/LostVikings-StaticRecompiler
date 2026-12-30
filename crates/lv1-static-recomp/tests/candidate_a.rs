@@ -53,8 +53,8 @@ fn emit_c_allows_explicit_blocked_stub_and_contains_branch() {
     assert!(c.contains("goto loc_2363"));
     assert!(c.contains("goto loc_235D"));
     assert!(c.contains("BLOCKED: unresolved CALL to 0x2EF8"));
-    assert!(c.contains("rd16(mem, 0x86DA)"));
-    assert!(c.contains("wr16(mem, 0x03B8, ax)"));
+    assert!(c.contains("guest_read16(mem, mem_len, s->ds, 0x86DA"));
+    assert!(c.contains("guest_write16(mem, mem_len, s->ds, 0x03B8, ax)"));
 }
 
 #[test]
@@ -185,4 +185,5 @@ fn vector_case4_zf0_is_blocked_by_unresolved_call() {
     assert!(s.halted);
     assert_eq!(s.error, 1, "must fail fast on unresolved CALL");
 }
+
 

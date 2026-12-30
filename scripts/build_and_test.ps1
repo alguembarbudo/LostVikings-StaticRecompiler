@@ -1,5 +1,6 @@
-param()
-$ErrorActionPreference = "Stop"
+﻿param()
+$ErrorActionPreference = "Continue"
+$PSNativeCommandUseErrorActionPreference = $false
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $root) { $root = (Get-Location).Path }
 Set-Location $root
@@ -31,3 +32,4 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 Write-Host "AARCH64_OBJECTS_OK"
+

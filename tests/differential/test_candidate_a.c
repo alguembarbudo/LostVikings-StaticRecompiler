@@ -1,19 +1,13 @@
-#include <stdint.h>
+﻿#include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include "guest_rt.h"
 
-/* Generated AOT function (compiled/linked together) */
+/* Generated AOT function */
 void candidate_a(GuestState* s, uint8_t* mem, size_t mem_len);
 
-static uint16_t ref_rd16(const uint8_t* mem, uint16_t addr) {
-    return (uint16_t)(mem[addr] | ((uint16_t)mem[(uint16_t)(addr + 1)] << 8));
-}
-static void ref_wr16(uint8_t* mem, uint16_t addr, uint16_t v) {
-    mem[addr] = (uint8_t)(v & 0xFF);
-    mem[(uint16_t)(addr + 1)] = (uint8_t)((v >> 8) & 0xFF);
-}
 static void ref_set_flags(GuestState* s, uint16_t v) {
     s->zf = (v == 0) ? 1 : 0;
     s->sf = ((v & 0x8000) != 0) ? 1 : 0;
@@ -23,100 +17,85 @@ static void ref_set_flags(GuestState* s, uint16_t v) {
     s->cf = 0; s->of = 0; s->af_defined = 0;
 }
 
-/* Independent reference for ZF=1 path only (no CALL). */
+/* Independent reference for ZF=1 path only (no CALL). Uses same segmented memory model. */
 static void ref_candidate_a_zf1(GuestState* s, uint8_t* mem, size_t mem_len) {
-    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }
     uint16_t ax = 0;
+    uint16_t tmp;
+    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }
     s->ip = 0x2352;
-    /* TEST [86DA],FFFF */
-    uint16_t tmp = ref_rd16(mem, 0x86DA) & 0xFFFF;
+    if (!guest_read16(mem, mem_len, s->ds, 0x86DA, &tmp)) { s->halted=1; s->error_code=2; s->ax=ax; return; }
+    tmp = (uint16_t)(tmp & 0xFFFF);
     ref_set_flags(s, tmp);
     s->ip = 0x235B;
-    if (s->zf) {
-        /* taken -> 0x2363 */
-    } else {
-        /* would CALL 0x2EF8 (blocked) */
-        s->ax = ax; s->halted = 1; s->error_code = 1; return;
-    }
+    if (!s->zf) { s->ax=ax; s->halted=1; s->error_code=1; return; } /* would CALL 0x2EF8 */
     s->ip = 0x2363;
-    ax = (uint16_t)(ax | ref_rd16(mem, 0x86DE)); ref_set_flags(s, ax);
-    s->ip = 0x2367;
-    ref_wr16(mem, 0x03B6, ax);
-    s->ip = 0x236A;
-    ax = ref_rd16(mem, 0x03B6);
-    s->ip = 0x236D;
-    ax = (uint16_t)(ax ^ ref_rd16(mem, 0x03BA)); ref_set_flags(s, ax);
-    s->ip = 0x2371;
-    ax = (uint16_t)(ax & ref_rd16(mem, 0x03B6)); ref_set_flags(s, ax);
-    s->ip = 0x2375;
-    ref_wr16(mem, 0x03B8, ax);
-    s->ip = 0x2378;
-    ax = ref_rd16(mem, 0x03B6);
-    s->ip = 0x237B;
-    ref_wr16(mem, 0x03BA, ax);
-    s->ip = 0x237E;
-    /* RET */
-    { uint16_t ret = ref_rd16(mem, s->sp); s->sp = (uint16_t)(s->sp + 2); s->ip = ret; s->ax = ax; s->halted=1; s->error_code=0; }
+    { uint16_t v; if (!guest_read16(mem, mem_len, s->ds, 0x86DE, &v)) { s->halted=1; s->error_code=2; s->ax=ax; return; } ax=(uint16_t)(ax|v); ref_set_flags(s,ax); }
+    s->ip=0x2367; if (!guest_write16(mem, mem_len, s->ds, 0x03B6, ax)) { s->halted=1; s->error_code=2; s->ax=ax; return; }
+    s->ip=0x236A; if (!guest_read16(mem, mem_len, s->ds, 0x03B6, &ax)) { s->halted=1; s->error_code=2; s->ax=ax; return; }
+    s->ip=0x236D; { uint16_t v; if (!guest_read16(mem, mem_len, s->ds, 0x03BA, &v)) { s->halted=1; s->error_code=2; s->ax=ax; return; } ax=(uint16_t)(ax^v); ref_set_flags(s,ax); }
+    s->ip=0x2371; { uint16_t v; if (!guest_read16(mem, mem_len, s->ds, 0x03B6, &v)) { s->halted=1; s->error_code=2; s->ax=ax; return; } ax=(uint16_t)(ax&v); ref_set_flags(s,ax); }
+    s->ip=0x2375; if (!guest_write16(mem, mem_len, s->ds, 0x03B8, ax)) { s->halted=1; s->error_code=2; s->ax=ax; return; }
+    s->ip=0x2378; if (!guest_read16(mem, mem_len, s->ds, 0x03B6, &ax)) { s->halted=1; s->error_code=2; s->ax=ax; return; }
+    s->ip=0x237B; if (!guest_write16(mem, mem_len, s->ds, 0x03BA, ax)) { s->halted=1; s->error_code=2; s->ax=ax; return; }
+    s->ip=0x237E;
+    { uint16_t ret; if (!guest_read16(mem, mem_len, s->ss, s->sp, &ret)) { s->halted=1; s->error_code=2; s->ax=ax; return; } s->sp=(uint16_t)(s->sp+2); s->ip=ret; s->ax=ax; s->halted=1; s->error_code=0; }
 }
 
 static int g_fail = 0;
-static void check(int cond, const char* msg) {
-    if (!cond) { printf("FAIL: %s\n", msg); g_fail++; }
-}
-static void check_u16(uint16_t got, uint16_t exp, const char* msg) {
-    if (got != exp) { printf("FAIL: %s got=0x%04X exp=0x%04X\n", msg, got, exp); g_fail++; }
-}
+static void check(int cond, const char* msg) { if (!cond) { printf("FAIL: %s\n", msg); g_fail++; } }
+static void check_u16(uint16_t got, uint16_t exp, const char* msg) { if (got != exp) { printf("FAIL: %s got=0x%04X exp=0x%04X\n", msg, got, exp); g_fail++; } }
 
 static void run_case(const char* name, uint16_t mem86da, uint16_t mem86de, uint16_t mem03ba, uint16_t mem03b6_init,
                      uint16_t exp_ax, uint16_t exp_03b6, uint16_t exp_03b8, uint16_t exp_03ba,
                      uint8_t exp_zf, uint8_t exp_sf, uint8_t exp_pf, uint8_t exp_cf, uint8_t exp_of) {
-    uint8_t mem_aot[GUEST_MEM_MIN_SIZE]; uint8_t mem_ref[GUEST_MEM_MIN_SIZE];
-    memset(mem_aot, 0, sizeof(mem_aot)); memset(mem_ref, 0, sizeof(mem_ref));
-    GuestState aot; memset(&aot,0,sizeof(aot)); aot.sp=0xFFFE;
-    GuestState ref; memset(&ref,0,sizeof(ref)); ref.sp=0xFFFE;
-    ref_wr16(mem_aot, aot.sp, 0x1234); ref_wr16(mem_ref, ref.sp, 0x1234);
-    ref_wr16(mem_aot, 0x86DA, mem86da); ref_wr16(mem_ref, 0x86DA, mem86da);
-    ref_wr16(mem_aot, 0x86DC, 0xDEAD); ref_wr16(mem_ref, 0x86DC, 0xDEAD);
-    ref_wr16(mem_aot, 0x86DE, mem86de); ref_wr16(mem_ref, 0x86DE, mem86de);
-    ref_wr16(mem_aot, 0x03BA, mem03ba); ref_wr16(mem_ref, 0x03BA, mem03ba);
-    ref_wr16(mem_aot, 0x03B6, mem03b6_init); ref_wr16(mem_ref, 0x03B6, mem03b6_init);
-    ref_wr16(mem_aot, 0x03B8, 0xBEEF); ref_wr16(mem_ref, 0x03B8, 0xBEEF);
+    uint8_t *mem_aot = (uint8_t*)calloc(1, GUEST_MEM_MIN_SIZE);
+    uint8_t *mem_ref = (uint8_t*)calloc(1, GUEST_MEM_MIN_SIZE);
+    GuestState aot; guest_reset(&aot); aot.ds=0; aot.ss=0; aot.sp=0xFFFE;
+    GuestState ref; guest_reset(&ref); ref.ds=0; ref.ss=0; ref.sp=0xFFFE;
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ss, aot.sp, 0x1234);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ss, ref.sp, 0x1234);
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x86DA, mem86da);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ds, 0x86DA, mem86da);
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x86DC, 0xDEAD);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ds, 0x86DC, 0xDEAD);
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x86DE, mem86de);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ds, 0x86DE, mem86de);
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x03BA, mem03ba);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ds, 0x03BA, mem03ba);
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x03B6, mem03b6_init);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ds, 0x03B6, mem03b6_init);
+    guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x03B8, 0xBEEF);
+    guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ds, 0x03B8, 0xBEEF);
 
-    aot.ds=0; aot.ss=0;\n    candidate_a(&aot, mem_aot, sizeof(mem_aot)); /* AOT-generated (with CALL stub blocked) */
-    ref.ds=0; ref.ss=0;\n    ref_candidate_a_zf1(&ref, mem_ref, sizeof(mem_ref));
+    candidate_a(&aot, mem_aot, GUEST_MEM_MIN_SIZE);
+    ref_candidate_a_zf1(&ref, mem_ref, GUEST_MEM_MIN_SIZE);
 
     printf("CASE %s\n", name);
-    check(aot.halted==1, "aot halted");
-    check(aot.error_code==0, "aot error_code==0");
-    check(ref.halted==1, "ref halted");
+    check(aot.halted==1, "aot halted"); check(aot.error_code==0, "aot error_code==0"); check(ref.halted==1, "ref halted");
     check_u16(aot.ax, exp_ax, "ax");
-    check_u16(ref_rd16(mem_aot,0x03B6), exp_03b6, "mem[03B6]");
-    check_u16(ref_rd16(mem_aot,0x03B8), exp_03b8, "mem[03B8]");
-    check_u16(ref_rd16(mem_aot,0x03BA), exp_03ba, "mem[03BA]");
-    check_u16(aot.ip, 0x1234, "ip ret");
-    check_u16(aot.sp, 0x0000, "sp after ret");
-    check(aot.zf==exp_zf, "zf"); check(aot.sf==exp_sf, "sf"); check(aot.pf==exp_pf, "pf");
-    check(aot.cf==exp_cf, "cf"); check(aot.of==exp_of, "of");
-    /* differential: AOT vs reference */
-    check_u16(aot.ax, ref.ax, "diff ax");
-    check_u16(aot.ip, ref.ip, "diff ip");
-    check_u16(aot.sp, ref.sp, "diff sp");
-    check_u16(ref_rd16(mem_aot,0x03B6), ref_rd16(mem_ref,0x03B6), "diff mem03B6");
-    check_u16(ref_rd16(mem_aot,0x03B8), ref_rd16(mem_ref,0x03B8), "diff mem03B8");
-    check_u16(ref_rd16(mem_aot,0x03BA), ref_rd16(mem_ref,0x03BA), "diff mem03BA");
+    { uint16_t v; guest_read16(mem_aot,GUEST_MEM_MIN_SIZE,aot.ds,0x03B6,&v); check_u16(v, exp_03b6, "mem[03B6]"); }
+    { uint16_t v; guest_read16(mem_aot,GUEST_MEM_MIN_SIZE,aot.ds,0x03B8,&v); check_u16(v, exp_03b8, "mem[03B8]"); }
+    { uint16_t v; guest_read16(mem_aot,GUEST_MEM_MIN_SIZE,aot.ds,0x03BA,&v); check_u16(v, exp_03ba, "mem[03BA]"); }
+    check_u16(aot.ip, 0x1234, "ip ret"); check_u16(aot.sp, 0x0000, "sp after ret");
+    check(aot.zf==exp_zf, "zf"); check(aot.sf==exp_sf, "sf"); check(aot.pf==exp_pf, "pf"); check(aot.cf==exp_cf, "cf"); check(aot.of==exp_of, "of");
+    /* differential */
+    check_u16(aot.ax, ref.ax, "diff ax"); check_u16(aot.ip, ref.ip, "diff ip"); check_u16(aot.sp, ref.sp, "diff sp");
+    { uint16_t va,vr; guest_read16(mem_aot,GUEST_MEM_MIN_SIZE,aot.ds,0x03B6,&va); guest_read16(mem_ref,GUEST_MEM_MIN_SIZE,ref.ds,0x03B6,&vr); check_u16(va,vr,"diff mem03B6"); }
+    { uint16_t va,vr; guest_read16(mem_aot,GUEST_MEM_MIN_SIZE,aot.ds,0x03B8,&va); guest_read16(mem_ref,GUEST_MEM_MIN_SIZE,ref.ds,0x03B8,&vr); check_u16(va,vr,"diff mem03B8"); }
+    { uint16_t va,vr; guest_read16(mem_aot,GUEST_MEM_MIN_SIZE,aot.ds,0x03BA,&va); guest_read16(mem_ref,GUEST_MEM_MIN_SIZE,ref.ds,0x03BA,&vr); check_u16(va,vr,"diff mem03BA"); }
     check(aot.zf==ref.zf && aot.sf==ref.sf && aot.pf==ref.pf && aot.cf==ref.cf && aot.of==ref.of, "diff flags");
+    free(mem_aot); free(mem_ref);
 }
 
 static void test_case4_blocked(void) {
-    uint8_t mem[GUEST_MEM_MIN_SIZE]; memset(mem,0,sizeof(mem));
-    GuestState s; memset(&s,0,sizeof(s)); s.sp=0xFFFE;
-    ref_wr16(mem, s.sp, 0x1234);
-    ref_wr16(mem, 0x86DA, 0x0001); /* ZF=0 => would take CALL path */
-    s.ds=0; s.ss=0;\n    candidate_a(&s, mem, sizeof(mem));
+    uint8_t *mem = (uint8_t*)calloc(1, GUEST_MEM_MIN_SIZE);
+    GuestState s; guest_reset(&s); s.ds=0; s.ss=0; s.sp=0xFFFE;
+    guest_write16(mem, GUEST_MEM_MIN_SIZE, s.ss, s.sp, 0x1234);
+    guest_write16(mem, GUEST_MEM_MIN_SIZE, s.ds, 0x86DA, 0x0001); /* ZF=0 => would take CALL path */
+    candidate_a(&s, mem, GUEST_MEM_MIN_SIZE);
     printf("CASE case4_zf0_blocked\n");
-    check(s.halted==1, "halted");
-    check(s.error_code==1, "error_code==1 blocked call");
-    check_u16(s.ip, 0x235D, "ip at blocked call site");
+    check(s.halted==1, "halted"); check(s.error_code==1, "error_code==1 blocked call"); check_u16(s.ip, 0x235D, "ip at blocked call site");
+    free(mem);
 }
 
 int main(void) {
@@ -127,5 +106,4 @@ int main(void) {
     if (g_fail==0) { printf("ALL TESTS PASS\n"); return 0; }
     printf("FAILURES=%d\n", g_fail); return 1;
 }
-
 
