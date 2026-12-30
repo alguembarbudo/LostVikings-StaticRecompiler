@@ -53,9 +53,9 @@ def emit_c(insns,symbol="translated_block"):
             raise ValueError(f"branch target {x.args[0]:X} is not decoded")
         if x.op=="call_rel16":raise ValueError(f"CALL target {x.args[0]:X} requires guest call/segment semantics")
     L=["#include <stdint.h>","#include <stdlib.h>",
-       "typedef struct { uint16_t ax,ip,sp; uint8_t zf; uint8_t ds[65536]; } Guest16;",
+       "typedef struct { uint16_t ax,ip,sp; uint8_t zf,sf,pf,cf,of; uint8_t ds[65536]; } Guest16;",
        "static uint16_t rd(Guest16*s,uint16_t a){return (uint16_t)(s->ds[a]|((uint16_t)s->ds[(uint16_t)(a+1)]<<8));}",
-       "static void wr(Guest16*s,uint16_t a,uint16_t v){s->ds[a]=(uint8_t)v;s->ds[(uint16_t)(a+1)]=(uint8_t)(v>>8);}",
+       "static void wr(Guest16*s,uint16_t a,uint16_t v){s->ds[a]=(uint8_t)v;s->ds[(uint16_t)(a+1)]=(uint8_t)(v>>8);}",\n       "static void logic16(Guest16*s,uint16_t v){uint8_t b=(uint8_t)v;b^=b>>4;b&=15;s->zf=(v==0);s->sf=(v>>15)&1;s->pf=((0x9669u>>b)&1u)==0;s->cf=0;s->of=0;}",
        f"void {symbol}(Guest16*s){{","if(!s)abort();","goto L_%04X;"%insns[0].offset]
     for i,x in enumerate(insns):
         nxt=insns[i+1].offset if i+1<len(insns) else end
@@ -63,14 +63,14 @@ def emit_c(insns,symbol="translated_block"):
         if x.op=="mov_ax_imm":L.append(f"s->ax=0x{x.args[0]:04X};goto L_{nxt:04X};")
         elif x.op=="load_ax":L.append(f"s->ax=rd(s,0x{x.args[0]:04X});goto L_{nxt:04X};")
         elif x.op=="store_ax":L.append(f"wr(s,0x{x.args[0]:04X},s->ax);goto L_{nxt:04X};")
-        elif x.op=="or_imm":L.append(f"s->ax|=0x{x.args[0]:04X};s->zf=(s->ax==0);goto L_{nxt:04X};")
-        elif x.op=="xor_imm":L.append(f"s->ax^=0x{x.args[0]:04X};s->zf=(s->ax==0);goto L_{nxt:04X};")
-        elif x.op=="and_imm":L.append(f"s->ax&=0x{x.args[0]:04X};s->zf=(s->ax==0);goto L_{nxt:04X};")
-        elif x.op=="test_imm":L.append(f"s->zf=((s->ax&0x{x.args[0]:04X})==0);goto L_{nxt:04X};")
-        elif x.op=="test_mem_imm":L.append(f"s->zf=((rd(s,0x{x.args[0]:04X})&0x{x.args[1]:04X})==0);goto L_{nxt:04X};")
-        elif x.op=="or_ax_mem":L.append(f"s->ax|=rd(s,0x{x.args[0]:04X});s->zf=(s->ax==0);goto L_{nxt:04X};")
-        elif x.op=="xor_ax_mem":L.append(f"s->ax^=rd(s,0x{x.args[0]:04X});s->zf=(s->ax==0);goto L_{nxt:04X};")
-        elif x.op=="and_ax_mem":L.append(f"s->ax&=rd(s,0x{x.args[0]:04X});s->zf=(s->ax==0);goto L_{nxt:04X};")
+        elif x.op=="or_imm":L.append(f"s->ax|=0x{x.args[0]:04X};logic16(s,s->ax);goto L_{nxt:04X};")
+        elif x.op=="xor_imm":L.append(f"s->ax^=0x{x.args[0]:04X};logic16(s,s->ax);goto L_{nxt:04X};")
+        elif x.op=="and_imm":L.append(f"s->ax&=0x{x.args[0]:04X};logic16(s,s->ax);goto L_{nxt:04X};")
+        elif x.op=="test_imm":L.append(f"logic16(s,(uint16_t)(s->ax&0x{x.args[0]:04X}));goto L_{nxt:04X};")
+        elif x.op=="test_mem_imm":L.append(f"logic16(s,(uint16_t)(rd(s,0x{x.args[0]:04X})&0x{x.args[1]:04X}));goto L_{nxt:04X};")
+        elif x.op=="or_ax_mem":L.append(f"s->ax|=rd(s,0x{x.args[0]:04X});logic16(s,s->ax);goto L_{nxt:04X};")
+        elif x.op=="xor_ax_mem":L.append(f"s->ax^=rd(s,0x{x.args[0]:04X});logic16(s,s->ax);goto L_{nxt:04X};")
+        elif x.op=="and_ax_mem":L.append(f"s->ax&=rd(s,0x{x.args[0]:04X});logic16(s,s->ax);goto L_{nxt:04X};")
         elif x.op=="jz":L.append(f"if(s->zf)goto L_{x.args[0]:04X};else goto L_{nxt:04X};")
         elif x.op=="jmp":L.append(f"goto L_{x.args[0]:04X};")
         elif x.op=="ret":L.append("s->ip=rd(s,s->sp);s->sp=(uint16_t)(s->sp+2);return;")
