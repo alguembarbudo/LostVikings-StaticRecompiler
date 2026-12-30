@@ -12,6 +12,21 @@ int main(void) {
     memset(mem, 0, sizeof(mem));
     guest_reset(&s);
 
+    /* Keep the C GuestState ABI synchronized with the AArch64 emitter offsets. */
+    assert(offsetof(GuestState, ax) == 0);
+    assert(offsetof(GuestState, sp) == 14);
+    assert(offsetof(GuestState, ip) == 16);
+    assert(offsetof(GuestState, ds) == 20);
+    assert(offsetof(GuestState, ss) == 24);
+    assert(offsetof(GuestState, zf) == 26);
+    assert(offsetof(GuestState, sf) == 27);
+    assert(offsetof(GuestState, pf) == 28);
+    assert(offsetof(GuestState, cf) == 29);
+    assert(offsetof(GuestState, of) == 30);
+    assert(offsetof(GuestState, af_defined) == 32);
+    assert(offsetof(GuestState, halted) == 33);
+    assert(offsetof(GuestState, error_code) == 34);
+
     /* Distinct segment bases address distinct physical locations. */
     assert(guest_write16(mem, sizeof(mem), 0x1000, 0x0020, 0xBEEF));
     assert(guest_read16(mem, sizeof(mem), 0x1000, 0x0020, &v) && v == 0xBEEF);
