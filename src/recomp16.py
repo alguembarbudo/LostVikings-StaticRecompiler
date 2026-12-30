@@ -76,7 +76,7 @@ def emit_c(insns,symbol="translated_block"):
         elif x.op=="ret":L.append("s->ip=rd(s,s->sp);s->sp=(uint16_t)(s->sp+2);return;")
         else:raise ValueError(f"unsupported codegen {x.op} at {x.offset:X}")
     L.append(f"L_{end:04X}: return;")
-    return "\\n".join(L)+ "\\n"
+    return "\n".join(L)+ "\n"
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("input",type=Path);p.add_argument("-o","--output",type=Path,required=True)
