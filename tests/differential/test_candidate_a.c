@@ -45,13 +45,13 @@ static int g_fail = 0;
 static void check(int cond, const char* msg) { if (!cond) { printf("FAIL: %s\n", msg); g_fail++; } }
 static void check_u16(uint16_t got, uint16_t exp, const char* msg) { if (got != exp) { printf("FAIL: %s got=0x%04X exp=0x%04X\n", msg, got, exp); g_fail++; } }
 
-static void run_case(const char* name, uint16_t mem86da, uint16_t mem86de, uint16_t mem03ba, uint16_t mem03b6_init,
+static void run_case(const char* name, uint16_t ds, uint16_t ss, uint16_t mem86da, uint16_t mem86de, uint16_t mem03ba, uint16_t mem03b6_init,
                      uint16_t exp_ax, uint16_t exp_03b6, uint16_t exp_03b8, uint16_t exp_03ba,
                      uint8_t exp_zf, uint8_t exp_sf, uint8_t exp_pf, uint8_t exp_cf, uint8_t exp_of) {
     uint8_t *mem_aot = (uint8_t*)calloc(1, GUEST_MEM_MIN_SIZE);
     uint8_t *mem_ref = (uint8_t*)calloc(1, GUEST_MEM_MIN_SIZE);
-    GuestState aot; guest_reset(&aot); aot.ds=0; aot.ss=0; aot.sp=0xFFFE;
-    GuestState ref; guest_reset(&ref); ref.ds=0; ref.ss=0; ref.sp=0xFFFE;
+    GuestState aot; guest_reset(&aot); aot.ds=ds; aot.ss=ss; aot.sp=0xFFFE;
+    GuestState ref; guest_reset(&ref); ref.ds=ds; ref.ss=ss; ref.sp=0xFFFE;
     guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ss, aot.sp, 0x1234);
     guest_write16(mem_ref, GUEST_MEM_MIN_SIZE, ref.ss, ref.sp, 0x1234);
     guest_write16(mem_aot, GUEST_MEM_MIN_SIZE, aot.ds, 0x86DA, mem86da);
@@ -99,9 +99,11 @@ static void test_case4_blocked(void) {
 }
 
 int main(void) {
-    run_case("case1_zf1", 0x0000,0x0000,0x0000,0xFFFF, 0x0000,0x0000,0x0000,0x0000, 1,0,1,0,0);
-    run_case("case2_zf1", 0x0000,0x1234,0xFFFF,0x0000, 0x1234,0x1234,0x0000,0x1234, 1,0,1,0,0);
-    run_case("case3_zf1", 0x0000,0xAAAA,0x5555,0x0000, 0xAAAA,0xAAAA,0xAAAA,0xAAAA, 0,1,1,0,0);
+    run_case("case1_zf1", 0x0000,0x0000, 0x0000,0x0000,0x0000,0xFFFF, 0x0000,0x0000,0x0000,0x0000, 1,0,1,0,0);
+    run_case("case2_zf1", 0x0000,0x0000, 0x0000,0x1234,0xFFFF,0x0000, 0x1234,0x1234,0x0000,0x1234, 1,0,1,0,0);
+    run_case("case3_zf1", 0x0000,0x0000, 0x0000,0xAAAA,0x5555,0x0000, 0xAAAA,0xAAAA,0xAAAA,0xAAAA, 0,1,1,0,0);
+    run_case("case5_segmented_ds_ss", 0x1000,0x2000, 0x0000,0xAAAA,0x5555,0x0000,
+             0xAAAA,0xAAAA,0xAAAA,0xAAAA, 0,1,1,0,0);
     test_case4_blocked();
     if (g_fail==0) { printf("ALL TESTS PASS\n"); return 0; }
     printf("FAILURES=%d\n", g_fail); return 1;
