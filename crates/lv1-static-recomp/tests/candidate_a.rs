@@ -66,6 +66,19 @@ fn emit_aarch64_fails_fast_on_unresolved_call() {
 }
 
 #[test]
+fn emit_aarch64_uses_segmented_runtime_contract() {
+    let irp = lower_candidate_a().expect("lower");
+    let opts = codegen_aarch64::AArch64Options { allow_call_failfast_stub: true, ..Default::default() };
+    let asm = codegen_aarch64::generate_aarch64(&irp, &opts).expect("emit aarch64");
+    assert!(asm.contains("x0=GuestState*, x1=guest_mem(u8*), x2=guest_mem_len"));
+    assert!(asm.contains("ldrh w9, [x0, #20]")); // DS
+    assert!(asm.contains("ldrh w9, [x0, #24]")); // SS (RET)
+    assert!(asm.contains("strh w11, [x0, #16]")); // IP on RET
+    assert!(asm.contains("strh w10, [x0, #14]")); // SP on RET
+    assert!(asm.contains("BLOCKED: unresolved CALL to 0x2EF8"));
+}
+
+#[test]
 fn decode_rejects_unknown_opcode() {
     let mut buf = candidate_buf();
     buf[0x2352] = 0xFF; // unsupported
@@ -185,5 +198,6 @@ fn vector_case4_zf0_is_blocked_by_unresolved_call() {
     assert!(s.halted);
     assert_eq!(s.error, 1, "must fail fast on unresolved CALL");
 }
+
 
 

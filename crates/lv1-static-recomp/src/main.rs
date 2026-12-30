@@ -9,7 +9,7 @@ fn usage() -> String {
         "  lv1-static-recomp decode --candidate-a",
         "  lv1-static-recomp decode --bytes-hex <HEX> --start <HEX|DEC> --end <HEX|DEC>",
         "  lv1-static-recomp emit-c --candidate-a [--allow-call-stub]",
-        "  lv1-static-recomp emit-aarch64 --candidate-a",
+        "  lv1-static-recomp emit-aarch64 --candidate-a [--allow-call-stub]",
         "  lv1-static-recomp emit-c --bytes-hex <HEX> --start <HEX|DEC> --end <HEX|DEC> [--allow-call-stub]",
         "",
         "Notes:",
@@ -101,7 +101,7 @@ fn main() {
                 let (buf, start, end) = load_input(&args)?;
                 let decoded = decoder::decode_range(&buf, start, end).map_err(|e| e.to_string())?;
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
-                let opts = codegen_aarch64::AArch64Options { function_name: "candidate_a".into(), entry_offset: start };
+                let opts = codegen_aarch64::AArch64Options { function_name: "candidate_a".into(), entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
                 codegen_aarch64::generate_aarch64(&irp, &opts).map_err(|e| e.to_string())
             }
             _ => Err(format!("unknown command '{cmd}'\n\n{}", usage())),
@@ -112,4 +112,5 @@ fn main() {
         Err(e) => { eprintln!("ERROR: {e}"); std::process::exit(1); }
     }
 }
+
 
