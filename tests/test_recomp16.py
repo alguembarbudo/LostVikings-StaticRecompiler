@@ -21,7 +21,7 @@ class Tests(unittest.TestCase):
   self.assertIn("s->ax=0x0001",c)\n  self.assertIn("logic16(s,s->ax)",c)
  def test_branch_target_must_be_decoded(self):
   with self.assertRaises(ValueError):emit_c(decode_block(bytes.fromhex("74 20 B8 01 00 C3")))
- def test_logical_flag_helper(self):\n  c=emit_c([decode_one(bytes.fromhex("25 FF FF"))])\n  self.assertIn("s->sf=(v>>15)&1",c)\n  self.assertIn("s->cf=0;s->of=0",c)\n def test_call_failfast(self):
+ def test_reference_semantics_and_even_parity(self):\n  s=State16(ax=0x8001);step(s,decode_one(bytes.fromhex("25 FF FF")))\n  self.assertEqual((s.ax,s.zf,s.sf,s.pf,s.cf,s.of),(0x8001,0,1,1,0,0))\n  s.ax=0;step(s,decode_one(bytes.fromhex("0D 00 00")))\n  self.assertEqual((s.zf,s.sf,s.pf),(1,0,1))\n def test_reference_word_wrap(self):\n  s=State16();write16(s,0xFFFF,0xBEEF);self.assertEqual(read16(s,0xFFFF),0xBEEF)\n def test_logical_flag_helper(self):\n  c=emit_c([decode_one(bytes.fromhex("25 FF FF"))])\n  self.assertIn("s->sf=(v>>15)&1",c)\n  self.assertIn("s->cf=0;s->of=0",c)\n def test_call_failfast(self):
   with self.assertRaises(ValueError):emit_c([decode_one(bytes.fromhex("E8 00 00"))])
  def test_branch_codegen(self):
   c=emit_c(decode_block(bytes.fromhex("EB 01 C3 C3")))
