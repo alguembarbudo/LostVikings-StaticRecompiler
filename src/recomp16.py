@@ -55,7 +55,7 @@ def emit_c(insns,symbol="translated_block"):
     L=["#include <stdint.h>","#include <stdlib.h>",
        "typedef struct { uint16_t ax,ip,sp; uint8_t zf,sf,pf,cf,of; uint8_t ds[65536]; } Guest16;",
        "static uint16_t rd(Guest16*s,uint16_t a){return (uint16_t)(s->ds[a]|((uint16_t)s->ds[(uint16_t)(a+1)]<<8));}",
-       "static void wr(Guest16*s,uint16_t a,uint16_t v){s->ds[a]=(uint8_t)v;s->ds[(uint16_t)(a+1)]=(uint8_t)(v>>8);}",\n       "static void logic16(Guest16*s,uint16_t v){uint8_t b=(uint8_t)v;b^=b>>4;b&=15;s->zf=(v==0);s->sf=(v>>15)&1;s->pf=((0x9669u>>b)&1u)==0;s->cf=0;s->of=0;}",
+       "static void wr(Guest16*s,uint16_t a,uint16_t v){s->ds[a]=(uint8_t)v;s->ds[(uint16_t)(a+1)]=(uint8_t)(v>>8);}",\n       "static void logic16(Guest16*s,uint16_t v){uint8_t b=(uint8_t)v;b^=b>>4;b&=15;s->zf=(v==0);s->sf=(v>>15)&1;s->pf=((0x6996u>>b)&1u)==0;s->cf=0;s->of=0;}",
        f"void {symbol}(Guest16*s){{","if(!s)abort();","goto L_%04X;"%insns[0].offset]
     for i,x in enumerate(insns):
         nxt=insns[i+1].offset if i+1<len(insns) else end
