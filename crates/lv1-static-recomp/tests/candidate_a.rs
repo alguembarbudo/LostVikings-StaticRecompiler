@@ -38,6 +38,38 @@ fn lower_candidate_a_preserves_semantic_ops() {
 }
 
 #[test]
+fn candidate_a_ir_memory_access_set_matches_contract() {
+    let irp = lower_candidate_a().expect("lower");
+    let mut reads = std::collections::BTreeSet::new();
+    let mut writes = std::collections::BTreeSet::new();
+    for ins in &irp.instrs {
+        match ins.op {
+            IrOp::LoadAxMem16 { addr }
+            | IrOp::TestMemImm16 { addr, .. }
+            | IrOp::OrAxMem16 { addr }
+            | IrOp::XorAxMem16 { addr }
+            | IrOp::AndAxMem16 { addr } => {
+                reads.insert(addr);
+            }
+            IrOp::StoreAxMem16 { addr } => {
+                writes.insert(addr);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(
+        reads,
+        std::collections::BTreeSet::from([0x86DA, 0x86DC, 0x86DE, 0x03B6, 0x03BA]),
+        "guest memory read set must match the documented contract"
+    );
+    assert_eq!(
+        writes,
+        std::collections::BTreeSet::from([0x03B6, 0x03B8, 0x03BA]),
+        "guest memory write set must match the documented contract"
+    );
+}
+
+#[test]
 fn emit_c_fails_fast_on_unresolved_call() {
     let irp = lower_candidate_a().expect("lower");
     let opts = codegen_c::CodegenOptions::default();

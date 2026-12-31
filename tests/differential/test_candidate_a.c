@@ -98,6 +98,76 @@ static void test_case4_blocked(void) {
     free(mem);
 }
 
+/*
+ * Contract test for the ZF==1 path:
+ * - AX and all flags/registers not in the read set must not influence the result.
+ * - Only DS:03B6..03BB may be written (exact write set).
+ * - Unrelated memory (including DS:86DC) and the caller's stack word are untouched.
+ * - Initial garbage flags must be fully replaced (AF marked undefined).
+ */
+static void test_entry_state_and_exact_write_set(void) {
+    const size_t MEM = GUEST_MEM_MIN_SIZE;
+    uint8_t *mem = (uint8_t*)calloc(1, MEM);
+    uint8_t *before = (uint8_t*)calloc(1, MEM);
+    GuestState s;
+    const uint16_t ds = 0x1000, ss = 0x2000;
+    size_t changed = 0;
+
+    guest_reset(&s);
+    s.ds = ds; s.ss = ss; s.sp = 0xFFFE;
+    /* Garbage that must be ignored/overwritten. */
+    s.ax = 0xBEEF; s.bx = 0x1111; s.cx = 0x2222; s.dx = 0x3333;
+    s.si = 0x4444; s.di = 0x5555; s.bp = 0x6666; s.cs = 0x7777; s.es = 0x8888;
+    s.zf = 1; s.sf = 1; s.pf = 0; s.cf = 1; s.of = 1; s.af = 1; s.af_defined = 1;
+
+    guest_write16(mem, MEM, ss, s.sp, 0x1234);
+    guest_write16(mem, MEM, ds, 0x86DA, 0x0000); /* ZF==1 */
+    guest_write16(mem, MEM, ds, 0x86DC, 0xDEAD); /* not read on ZF==1 */
+    guest_write16(mem, MEM, ds, 0x86DE, 0xAAAA);
+    guest_write16(mem, MEM, ds, 0x03B6, 0x0000);
+    guest_write16(mem, MEM, ds, 0x03B8, 0xBEEF);
+    guest_write16(mem, MEM, ds, 0x03BA, 0x5555);
+    memcpy(before, mem, MEM);
+
+    candidate_a(&s, mem, MEM);
+
+    printf("CASE entry_state_and_exact_write_set\n");
+    check(s.halted == 1, "halted");
+    check(s.error_code == 0, "error_code==0");
+    check_u16(s.ax, 0xAAAA, "ax");
+    check_u16(s.ip, 0x1234, "ip ret");
+    check_u16(s.sp, 0x0000, "sp after ret");
+    check_u16(s.bx, 0x1111, "bx preserved"); check_u16(s.cx, 0x2222, "cx preserved");
+    check_u16(s.dx, 0x3333, "dx preserved"); check_u16(s.si, 0x4444, "si preserved");
+    check_u16(s.di, 0x5555, "di preserved"); check_u16(s.bp, 0x6666, "bp preserved");
+    check_u16(s.cs, 0x7777, "cs preserved"); check_u16(s.es, 0x8888, "es preserved");
+    check_u16(s.ds, ds, "ds preserved"); check_u16(s.ss, ss, "ss preserved");
+    check(s.zf == 0 && s.sf == 1 && s.pf == 1 && s.cf == 0 && s.of == 0, "final flags");
+    check(s.af_defined == 0, "af must be marked undefined after logical ops");
+
+    { uint16_t v;
+      guest_read16(mem, MEM, ds, 0x03B6, &v); check_u16(v, 0xAAAA, "mem[03B6]");
+      guest_read16(mem, MEM, ds, 0x03B8, &v); check_u16(v, 0xAAAA, "mem[03B8]");
+      guest_read16(mem, MEM, ds, 0x03BA, &v); check_u16(v, 0xAAAA, "mem[03BA]");
+      guest_read16(mem, MEM, ds, 0x86DC, &v); check_u16(v, 0xDEAD, "mem[86DC] untouched on ZF=1");
+      guest_read16(mem, MEM, ds, 0x86DA, &v); check_u16(v, 0x0000, "mem[86DA] unchanged");
+      guest_read16(mem, MEM, ds, 0x86DE, &v); check_u16(v, 0xAAAA, "mem[86DE] unchanged");
+      guest_read16(mem, MEM, ss, 0xFFFE, &v); check_u16(v, 0x1234, "stack return word unchanged");
+    }
+
+    /* Exact write set: only DS:03B6..03BB (6 bytes). */
+    for (size_t i = 0; i < MEM; i++) {
+        if (mem[i] != before[i]) {
+            size_t base = (size_t)((((uint32_t)ds << 4) + 0x03B6u) & 0x000FFFFFu);
+            changed++;
+            check(i >= base && i < base + 6, "write outside DS:03B6..03BB");
+        }
+    }
+    check(changed == 6, "expected exactly 6 changed bytes");
+    free(before);
+    free(mem);
+}
+
 int main(void) {
     run_case("case1_zf1", 0x0000,0x0000, 0x0000,0x0000,0x0000,0xFFFF, 0x0000,0x0000,0x0000,0x0000, 1,0,1,0,0);
     run_case("case2_zf1", 0x0000,0x0000, 0x0000,0x1234,0xFFFF,0x0000, 0x1234,0x1234,0x0000,0x1234, 1,0,1,0,0);
@@ -105,6 +175,7 @@ int main(void) {
     run_case("case5_segmented_ds_ss", 0x1000,0x2000, 0x0000,0xAAAA,0x5555,0x0000,
              0xAAAA,0xAAAA,0xAAAA,0xAAAA, 0,1,1,0,0);
     test_case4_blocked();
+    test_entry_state_and_exact_write_set();
     if (g_fail==0) { printf("ALL TESTS PASS\n"); return 0; }
     printf("FAILURES=%d\n", g_fail); return 1;
 }
