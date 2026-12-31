@@ -37,5 +37,8 @@ if ($env:LV1_EXE) {
     Write-Host "== golden decode verify =="
     python scripts/verify_candidate_a_decode.py $env:LV1_EXE
     if ($LASTEXITCODE -ne 0) { throw "golden decode verification failed" }
+    Write-Host "== MZ load map verify =="
+    python scripts/verify_lv1_mz_load_map.py $env:LV1_EXE
+    if ($LASTEXITCODE -ne 0) { throw "MZ load map verification failed" }
 }
 

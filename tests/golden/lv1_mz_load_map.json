@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "binary_sha256": "7EB81EC3C39BD96145671EC8616D48FBBC27C779485B61936DB38F962F79B21B",
+  "mz_header": {
+    "e_cblp": "0x0190",
+    "e_cp": "0x0116",
+    "e_crlc": 93,
+    "e_cparhdr": "0x0020",
+    "e_minalloc": "0x0000",
+    "e_maxalloc": "0xFFFF",
+    "e_ss": "0x2289",
+    "e_sp": "0x0100",
+    "e_csum": "0x0000",
+    "e_ip": "0x0000",
+    "e_cs": "0x0000",
+    "e_lfarlc": "0x003E",
+    "e_ovno": "0x0000"
+  },
+  "file_size": "0x22B90",
+  "header_size": "0x200",
+  "load_image_size": "0x22990",
+  "relocation_table": {
+    "count": 93,
+    "file_start": "0x003E",
+    "file_end_exclusive": "0x01B2",
+    "all_targets_in_load_image": true,
+    "max_target_load_offset": "0xC5F9",
+    "distinct_relocated_word_values": {
+      "0x0000": 2,
+      "0x07A6": 3,
+      "0x0BAD": 29,
+      "0x0C83": 54,
+      "0x184E": 5
+    }
+  },
+  "entry": {
+    "cs_paragraph": "0x0000",
+    "ip": "0x0000",
+    "load_offset": "0x00000"
+  },
+  "initial_stack": {
+    "ss_paragraph": "0x2289",
+    "sp": "0x0100",
+    "ss_load_offset": "0x22890",
+    "top_load_offset": "0x22990",
+    "region_within_load_image": true
+  },
+  "dgroup": {
+    "paragraph": "0x184E",
+    "load_offset": "0x184E0",
+    "evidence": {
+      "reloc_target_load_offset": "0x295B",
+      "pre_relocation_word": "0x184E",
+      "instruction_after_relocation_hex": "8E D8"
+    }
+  },
+  "candidate_memory_map_under_dgroup": [
+    {"logical": "DS:0x86DA", "load_offset": "0x20BBA", "bytes_initially_zero": true},
+    {"logical": "DS:0x86DC", "load_offset": "0x20BBC", "bytes_initially_zero": true},
+    {"logical": "DS:0x86DE", "load_offset": "0x20BBE", "bytes_initially_zero": true},
+    {"logical": "DS:0x03B6", "load_offset": "0x18896", "bytes_initially_zero": true},
+    {"logical": "DS:0x03B8", "load_offset": "0x18898", "bytes_initially_zero": true},
+    {"logical": "DS:0x03BA", "load_offset": "0x1889A", "bytes_initially_zero": true}
+  ]
+}
