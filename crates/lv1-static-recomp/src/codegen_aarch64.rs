@@ -377,7 +377,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 emit_fail(&mut out, 2);
                 continue;
             }
-            IrOp::MovSregToReg16 { .. } | IrOp::MovReg16ToSreg { .. } | IrOp::ShiftReg16Imm8 { .. } | IrOp::ShiftReg16Cl { .. } | IrOp::AluReg16Imm { .. } | IrOp::AluReg8Imm { .. }
+            IrOp::MovSregToReg16 { .. } | IrOp::MovReg16ToSreg { .. } | IrOp::ShiftReg16Imm8 { .. } | IrOp::ShiftReg16Cl { .. } | IrOp::ShiftReg8Imm8 { .. } | IrOp::ShiftReg8Cl { .. } | IrOp::AluReg16Imm { .. } | IrOp::AluReg8Imm { .. }
             | IrOp::LoadReg16Ea { .. } | IrOp::StoreEaReg16 { .. } | IrOp::LoadReg8Ea { .. } | IrOp::StoreEaReg8 { .. } | IrOp::StoreEaImm16 { .. } | IrOp::StoreEaImm8 { .. } | IrOp::LoadAlMem16 { .. } | IrOp::StoreMem16Al { .. }
             | IrOp::TestEaReg8 { .. } | IrOp::TestReg16Reg16 { .. } | IrOp::TestEaReg16 { .. }
             | IrOp::TestEa16Imm16 { .. } | IrOp::TestEa8Imm8 { .. } | IrOp::NotEa16 { .. } | IrOp::NotEa8 { .. }

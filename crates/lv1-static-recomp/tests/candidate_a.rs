@@ -210,7 +210,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} => { panic!("control-flow op not supported in this tiny evaluator"); }
             IrOp::CmpAxImm16{..} | IrOp::CmpAlImm8{..} | IrOp::TestAxImm16{..} | IrOp::MovReg8Imm8{..} => { panic!("cmp/test/mov8imm not supported in this tiny evaluator"); }
             IrOp::PushReg16{..} | IrOp::PopReg16{..} | IrOp::PushSeg{..} | IrOp::PopSeg{..} | IrOp::NotReg16{..} | IrOp::TestMem8Imm8{..} => { panic!("stack/not/testmem8 not supported in this tiny evaluator"); }
-            IrOp::MovSregToReg16{..} | IrOp::MovReg16ToSreg{..} | IrOp::ShiftReg16Imm8{..} | IrOp::ShiftReg16Cl{..} | IrOp::AluReg16Imm{..} | IrOp::AluReg8Imm{..} => { panic!("sreg/shift/aluimm not supported in this tiny evaluator"); }
+            IrOp::MovSregToReg16{..} | IrOp::MovReg16ToSreg{..} | IrOp::ShiftReg16Imm8{..} | IrOp::ShiftReg16Cl{..} | IrOp::ShiftReg8Imm8{..} | IrOp::ShiftReg8Cl{..} | IrOp::AluReg16Imm{..} | IrOp::AluReg8Imm{..} => { panic!("sreg/shift/aluimm not supported in this tiny evaluator"); }
             IrOp::LoadReg16Ea{..} | IrOp::StoreEaReg16{..} | IrOp::LoadReg8Ea{..} | IrOp::StoreEaReg8{..} | IrOp::StoreEaImm16{..} | IrOp::StoreEaImm8{..} | IrOp::LoadAlMem16{..} | IrOp::StoreMem16Al{..} => { panic!("ea mem ops not supported in this tiny evaluator"); }
             IrOp::TestEaReg8{..} | IrOp::TestReg16Reg16{..} | IrOp::TestEaReg16{..} => { panic!("test ea/reg16 not supported in this tiny evaluator"); }
             IrOp::TestEa16Imm16{..} | IrOp::TestEa8Imm8{..} | IrOp::NotEa16{..} | IrOp::NotEa8{..} => { panic!("test/not ea not supported in this tiny evaluator"); }
