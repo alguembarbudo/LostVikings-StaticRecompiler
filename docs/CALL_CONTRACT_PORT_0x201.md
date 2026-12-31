@@ -1,6 +1,6 @@
-# LV1 CALL `0x2EF8` / port `0x201` device contract (specification only)
+# LV1 CALL `0x2EF8` / port `0x201` device contract
 
-Status: **contract specified, not implemented**. The ZF==0 path remains blocked/fail-fast in codegen. This document defines the minimum deterministic device/state model that would be required before the `CALL rel16 0x235D -> 0x2EF8` path could be lifted honestly.
+Status: **static contract specified; phase-1 scripted I/O and IF/shadow helpers exist in `feat/port201-device-runtime`, but are not integrated with IR/codegen or the callee**. The ZF==0 path remains blocked/fail-fast.
 
 ## Evidence (machine-verified)
 
@@ -25,44 +25,33 @@ Status: **contract specified, not implemented**. The ZF==0 path remains blocked/
 - `JCXZ 0x7A41` => timeout path.
 - Stores `CX` to `[DS:0xA3A2]`, computes axis masks in `AH`, then loops `IN AL,DX` / `NOT AL` / `TEST AH,AL` / `LOOPE 0x7A19` measuring elapsed response.
 - Return paths (all end with `STI; RET`):
-  - `0x7A2B..0x7A31`: `AX=[A3A2], BX=CX, STI, RET` (one axis finished first per mask path).
-  - `0x7A32..0x7A38`: `AX=BX=[A3A2], STI, RET` (both finished).
-  - `0x7A39..0x7A40`: `BX=[A3A2], AX=CX, STI, RET` (other axis finished first).
-  - `0x7A41..0x7A43`: timeout/error: `STC; STI; RET` (no AX/BX result store).
+  - `0x7A2B..0x7A31`: `AX=[A3A2], BX=CX, STI, RET`.
+  - `0x7A32..0x7A38`: `AX=BX=[A3A2], STI, RET`.
+  - `0x7A39..0x7A40`: `BX=[A3A2], AX=CX, STI, RET`.
+  - `0x7A41..0x7A43`: timeout/error: `STC; STI; RET`.
 
-## Minimum model required (future; not implemented)
+## Runtime primitives now available (phase 1 only)
 
-To implement this without fake semantics, the runtime/IR boundary needs an explicit device model:
+- `runtime/guest_io.h` provides a caller-owned `GuestIoState` scripted trace:
+  - `guest_io_init_scripted` supplies the input bytes and optional expected ordered `IN`/`OUT` events.
+  - `guest_io_in8(io, 0x0201, &value)` consumes one scripted read sample.
+  - `guest_io_out8(io, 0x0201, value)` records/verifies one write.
+  - Optional event logging and `guest_io_script_complete` enforce exact trace consumption.
+  - Unsupported ports, missing samples, unexpected/mismatched events, and log overflow fail closed with explicit status.
+- `runtime/guest_rt.h` appends `iflag` and `irq_shadow` after `error_code`; existing field offsets remain fixed through `error_code` (offset 34), with `iflag=36` and `irq_shadow=37`.
+- `runtime/guest_irq.h` provides `guest_irq_cli`, `guest_irq_sti`, `guest_irq_instruction_retired`, and `guest_irq_maskable_allowed`. STI shadow requires the retirement hook after every instruction, including STI: the counter drops from 2 to 1 after STI retires and to 0 after the next instruction (RET) retires.
+- These helpers are standalone runtime primitives; generated C/AArch64 does not invoke them. The scripted profile deliberately does not guess RC constants, CPU cycles, PIC state, pending IRQs, or actual interrupt delivery.
 
-1. **I/O port hooks** (pure from CPU viewpoint, effectful in guest-device state):
-   - `guest_io_in8(state, dev, port) -> u8` (for `IN AL,DX` / `IN AL,imm8`).
-   - `guest_io_out8(state, dev, port, value)` (for `OUT DX,AL` / `OUT imm8,AL`).
-   - Port `0x201` must be modeled as a Game Port / joystick latch device, not a normal memory location.
+## What remains necessary before lifting the callee
 
-2. **Port 0x201 state (minimum):**
-   - Button nibble as read by `IN AL,0x201`: bits 4..7 observed by this code (`0x10/0x20/0x40/0x80` after `NOT` -> button pressed). Bits 0..3 are axis timing bits (active until RC discharge threshold).
-   - Axis latch state triggered by any write to `0x201` (`OUT DX,AL` at `0x7A03`): latches axis bits 0..3 high, then clears bit 0/1 as X/Y timers expire.
-   - Deterministic timer source for axis discharge (tick/cycle counter). The routine is timing-sensitive (`LOOPE` loops depend on how many reads see bits still set).
-
-3. **CPU flag/state for this routine:**
-   - `IF` (interrupt flag) must exist in guest CPU state. `CLI` at `0x7A02` clears `IF` (so the precondition before each `STI` in this routine is `IF==0`).
-   - All four `0x79FB` exits execute `STI;RET` (`0x7A30/31`, `0x7A37/38`, `0x7A3F/40`, `0x7A42/43`), so `IF==1` after the routine. But `STI` sets `IF=1` and **defers recognition of external maskable interrupts until after the next instruction completes**. Because the next instruction is always `RET`, the `RET` completes before a pending maskable IRQ can be delivered; delivery may occur at the return boundary, before the caller's next instruction. This is not a general block on non-maskable interrupts or faults/exceptions.
-   - `STC` sets CF on the timeout path (`0x7A41..0x7A43`) before `STI;RET`.
-   - `LOOPE` / `JCXZ` semantics as already in x86 model; no new opcode beyond I/O/IF flags.
-
-4. **Determinism contract:**
-   - A test harness must be able to supply fixed port-201 samples/timing (scripted device) so `AX/BX/CF/[0xA3A2]/[0x86DC]` are reproducible.
-   - Without a scripted/deterministic device, the call is nondeterministic (real hardware timing) and cannot be used for differential golden tests.
-
-## Why not implemented now
-
-- Current IR/runtime model has no I/O-port abstraction (`IN`/`OUT`), no guest `IF`, and no device/timing state.
-- The routine's result depends on external gameport state and timing loops; faking it would violate "no fake callee semantics".
-- `CLI/STI` also imply interrupt-delivery semantics; for this routine we can model the flag bit, but full interrupt behavior is outside current scope.
+1. Wire `IN`/`OUT` and `CLI`/`STI` instruction semantics into the guest execution contract and ensure the retirement hook runs exactly once per x86 instruction.
+2. Add a deterministic instruction/timing model for the axis loops, or confine the initial model to explicit scripted traces and prove that the test harness drives every read.
+3. Implement pending maskable-IRQ delivery at instruction boundaries; current `guest_irq_maskable_allowed` is only an eligibility query. NMI/fault semantics remain separate.
+4. Add independent golden/differential tests for the complete `0x79FB` and `0x2EF8` routines, including all four returns, timeout, memory effects, flags, and stack behavior.
 
 ## Safe current stance
 
 - Keep `CALL rel16` fail-fast by default.
 - Keep `--allow-call-stub` as explicit harness-only blocked path.
-- Only the ZF==1 (no-joystick) Candidate A path is executable under the current contract.
-- A future implementation should land as: device model + IR opcodes/runtime hooks for port I/O + IF flag + golden differential tests for scripted port-201 timings, then lift `0x2EF8` and `0x79FB` together.
+- Only the ZF==1 (no-joystick) Candidate A path is executable under the current codegen contract.
+- Do **not** describe phase 1 as a complete gameport model or as support for executing `0x2EF8`. Lift `0x79FB` and `0x2EF8` together only after the gates above pass.
