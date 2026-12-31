@@ -79,6 +79,8 @@ pub enum Instr {
     Iret,
     Cld,
     Std,
+    LeaReg16Ea { dst: X86Reg16, ea: Ea16 },
+
 
 
 
@@ -459,6 +461,13 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             if i+2>bytes.len() { return Err(DecodeError{offset,byte:b0,reason:"truncated 8C".into()}); }
             let modrm=bytes[i+1]; let sreg=(modrm>>3)&7; let (rm,len)=decode_rm16(bytes,i,modrm)?;
             Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr:Instr::MovRm16Sreg{rm,sreg}})
+        }
+        0x8D => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated LEA".into()});}
+            let modrm=bytes[i+1]; let dst=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let modb=(modrm>>6)&3; if modb==0b11 { return Err(DecodeError{offset,byte:b0,reason:"LEA requires memory operand".into()}); }
+            let (rm,len)=decode_rm16(bytes,i,modrm)?;
+            match rm { Rm16::Mem(ea)=>Ok(DecodedInstr{offset,len:len as u16,bytes:bytes[i..i+len].to_vec(),instr:Instr::LeaReg16Ea{dst,ea}}), _=>Err(DecodeError{offset,byte:b0,reason:"LEA bad rm".into()}) }
         }
         0x8E => {
             if i+2>bytes.len() { return Err(DecodeError{offset,byte:b0,reason:"truncated 8E".into()}); }

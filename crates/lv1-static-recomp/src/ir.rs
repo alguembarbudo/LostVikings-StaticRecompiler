@@ -95,6 +95,8 @@ pub enum IrOp {
     Iret,
     Cld,
     Std,
+    LeaReg16Ea { dst: Reg16, ea: Ea },
+
 
 
 
@@ -293,6 +295,7 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::Iret => IrOp::Iret,
             Instr::Cld => IrOp::Cld,
             Instr::Std => IrOp::Std,
+            Instr::LeaReg16Ea { dst, ea } => IrOp::LeaReg16Ea { dst: map_reg(dst), ea: map_ea(ea) },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },

@@ -218,6 +218,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::AluReg16Reg16{..} | IrOp::AluEa16Reg16{..} | IrOp::AluReg16Ea16{..} | IrOp::AluAxImm16{..} => { panic!("alu rm16 not supported in this tiny evaluator"); }
             IrOp::AluReg8Reg8{..} | IrOp::AluEa8Reg8{..} | IrOp::AluReg8Ea8{..} | IrOp::AluAlImm8{..} => { panic!("alu rm8 not supported in this tiny evaluator"); }
             IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std => { panic!("int/far/df not supported in this tiny evaluator"); }
+            IrOp::LeaReg16Ea{..} => { panic!("lea not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");

@@ -518,6 +518,11 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::Iret => { out.push_str("    // IRET not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CF; return;\n"); continue; }
             IrOp::Cld => { out.push_str("    // CLD not modeled (DF missing)\n    s->ax=ax; s->halted=1; s->error_code=0x00FC; return;\n"); continue; }
             IrOp::Std => { out.push_str("    // STD not modeled (DF missing)\n    s->ax=ax; s->halted=1; s->error_code=0x00FD; return;\n"); continue; }
+            IrOp::LeaReg16Ea { dst, ea } => {
+                let ea_e = ea_expr(ea);
+                let set = match dst { crate::ir::Reg16::AX=>"ax = ea;", crate::ir::Reg16::CX=>"s->cx = ea;", crate::ir::Reg16::DX=>"s->dx = ea;", crate::ir::Reg16::BX=>"s->bx = ea;", crate::ir::Reg16::SP=>"s->sp = ea;", crate::ir::Reg16::BP=>"s->bp = ea;", crate::ir::Reg16::SI=>"s->si = ea;", crate::ir::Reg16::DI=>"s->di = ea;" };
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; {set} }}");
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
