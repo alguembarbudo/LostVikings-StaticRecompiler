@@ -101,6 +101,8 @@ pub enum IrOp {
     Std,
     LeaReg16Ea { dst: Reg16, ea: Ea },
     Jcc { cond: Cond, target_offset: u16, fallthrough_offset: u16 },
+    StringOp { name: &'static str },
+
 
 
 
@@ -306,6 +308,18 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
                 let c = match cond { 0=>Cond::O,1=>Cond::No,2=>Cond::B,3=>Cond::Nb,4=>Cond::E,5=>Cond::Ne,6=>Cond::Be,7=>Cond::A,8=>Cond::S,9=>Cond::Ns,10=>Cond::P,11=>Cond::Np,12=>Cond::L,13=>Cond::Ge,14=>Cond::Le,15=>Cond::G,_=>return Err(LowerError{offset:d.offset, reason:"bad cond".into()}) };
                 IrOp::Jcc { cond:c, target_offset:*target, fallthrough_offset: d.offset.wrapping_add(d.len) }
             }
+            Instr::Movsb => IrOp::StringOp { name: "MOVSB" },
+            Instr::Movsw => IrOp::StringOp { name: "MOVSW" },
+            Instr::Stosb => IrOp::StringOp { name: "STOSB" },
+            Instr::Stosw => IrOp::StringOp { name: "STOSW" },
+            Instr::Lodsb => IrOp::StringOp { name: "LODSB" },
+            Instr::Lodsw => IrOp::StringOp { name: "LODSW" },
+            Instr::Scasb => IrOp::StringOp { name: "SCASB" },
+            Instr::Scasw => IrOp::StringOp { name: "SCASW" },
+            Instr::RepStosb => IrOp::StringOp { name: "REP STOSB" },
+            Instr::RepStosw => IrOp::StringOp { name: "REP STOSW" },
+            Instr::RepMovsb => IrOp::StringOp { name: "REP MOVSB" },
+            Instr::RepMovsw => IrOp::StringOp { name: "REP MOVSW" },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },

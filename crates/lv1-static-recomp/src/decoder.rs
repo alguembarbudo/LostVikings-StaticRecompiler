@@ -81,6 +81,8 @@ pub enum Instr {
     Std,
     LeaReg16Ea { dst: X86Reg16, ea: Ea16 },
     JccNear16 { cond: u8, disp: i16, target: u16 }, // 0F 80..8F
+    Movsb, Movsw, Stosb, Stosw, Lodsb, Lodsw, Scasb, Scasw,
+    RepStosb, RepStosw, RepMovsb, RepMovsw,
 
 
 
@@ -587,6 +589,24 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
                     Ok(DecodedInstr{offset,len:4,bytes:bytes[i..i+4].to_vec(),instr:Instr::JccNear16{cond:b1-0x80, disp, target}})
                 }
                 _ => Err(DecodeError{offset,byte:b0,reason:format!("unsupported 0F {:02X}", b1)}),
+            }
+        }
+        0xA4 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Movsb}),
+        0xA5 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Movsw}),
+        0xAA => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Stosb}),
+        0xAB => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Stosw}),
+        0xAC => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Lodsb}),
+        0xAD => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Lodsw}),
+        0xAE => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Scasb}),
+        0xAF => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Scasw}),
+        0xF3 => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated REP prefix".into()});}
+            match bytes[i+1] {
+                0xAA => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepStosb}),
+                0xAB => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepStosw}),
+                0xA4 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepMovsb}),
+                0xA5 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepMovsw}),
+                b1 => Err(DecodeError{offset,byte:b0,reason:format!("unsupported REP prefix 0xF3 {:02X}", b1)}),
             }
         }
         0xCD => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated INT imm8".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::IntImm8{imm:bytes[i+1]}}) }

@@ -534,6 +534,11 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let set = match dst { crate::ir::Reg16::AX=>"ax = ea;", crate::ir::Reg16::CX=>"s->cx = ea;", crate::ir::Reg16::DX=>"s->dx = ea;", crate::ir::Reg16::BX=>"s->bx = ea;", crate::ir::Reg16::SP=>"s->sp = ea;", crate::ir::Reg16::BP=>"s->bp = ea;", crate::ir::Reg16::SI=>"s->si = ea;", crate::ir::Reg16::DI=>"s->di = ea;" };
                 let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; {set} }}");
             }
+            IrOp::StringOp { name } => {
+                let _ = writeln!(out, "    // {name} not modeled (DF/ES:DI/DS:SI not wired)");
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00A4; return;\n");
+                continue;
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
@@ -560,7 +565,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..})
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

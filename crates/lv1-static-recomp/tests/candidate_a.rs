@@ -220,6 +220,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std => { panic!("int/far/df not supported in this tiny evaluator"); }
             IrOp::LeaReg16Ea{..} => { panic!("lea not supported in this tiny evaluator"); }
             IrOp::Jcc{..} => { panic!("jcc not supported in this tiny evaluator"); }
+            IrOp::StringOp{..} => { panic!("string op not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");
