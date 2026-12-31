@@ -72,6 +72,16 @@ pub enum IrOp {
     TestEa8Imm8 { ea: Ea, imm: u8 },
     NotEa16 { ea: Ea },
     NotEa8 { ea: Ea },
+    IncReg16 { reg: Reg16 },
+    DecReg16 { reg: Reg16 },
+    IncReg8 { reg: Reg8 },
+    DecReg8 { reg: Reg8 },
+    IncEa16 { ea: Ea },
+    DecEa16 { ea: Ea },
+    IncEa8 { ea: Ea },
+    DecEa8 { ea: Ea },
+    PushEa16 { ea: Ea },
+
 
 
 
@@ -223,6 +233,16 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::NotRm8 { rm: crate::decoder::Rm8::Mem(ea) } => IrOp::NotEa8 { ea: map_ea(ea) },
             Instr::NotRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::NotReg16 { reg: map_reg(reg) },
             Instr::NotRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::NotEa16 { ea: map_ea(ea) },
+            Instr::IncRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::IncReg16 { reg: map_reg(reg) },
+            Instr::IncRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::IncEa16 { ea: map_ea(ea) },
+            Instr::DecRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::DecReg16 { reg: map_reg(reg) },
+            Instr::DecRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::DecEa16 { ea: map_ea(ea) },
+            Instr::IncRm8 { rm: crate::decoder::Rm8::Reg(reg) } => IrOp::IncReg8 { reg: map_reg8(reg) },
+            Instr::IncRm8 { rm: crate::decoder::Rm8::Mem(ea) } => IrOp::IncEa8 { ea: map_ea(ea) },
+            Instr::DecRm8 { rm: crate::decoder::Rm8::Reg(reg) } => IrOp::DecReg8 { reg: map_reg8(reg) },
+            Instr::DecRm8 { rm: crate::decoder::Rm8::Mem(ea) } => IrOp::DecEa8 { ea: map_ea(ea) },
+            Instr::PushRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::PushReg16 { reg: map_reg(reg) },
+            Instr::PushRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::PushEa16 { ea: map_ea(ea) },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },
