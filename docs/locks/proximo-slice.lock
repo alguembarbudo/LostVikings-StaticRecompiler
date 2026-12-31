@@ -1,0 +1,6 @@
+﻿task: proximo-slice
+agent: ollama
+date: 2026-12-31T16:02:16.8312061-03:00
+branch: agent/ollama-proximo-slice
+base: feat/guest-state-segmented-runtime
+scope: crates/lv1-static-recomp/src/decoder.rs,crates/lv1-static-recomp/src/ir.rs
