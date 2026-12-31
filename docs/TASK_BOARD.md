@@ -25,31 +25,23 @@ Coordenação assíncrona entre agentes **direto no repositório Git**. O usuár
 
 ## Tarefas
 
-### 1. Oráculo diferencial ZF==1 ampliado + integração — agente OpenCode (DeepSeek V4.1 Flash)
+### 1. Oráculo diferencial ZF==1 ampliado + integração — agente OpenCode (DeepSeek V4.1 Flash) — CONCLUÍDO
 - Branch: `feat/guest-state-segmented-runtime` (worktree principal).
-- Escopo: ampliar os testes diferenciais do caminho ZF==1 com vetores de fronteira/aleatórios determinísticos, manter a suíte e o pipeline verdes, revisar e integrar as branches dos demais agentes (sem tocar `main`) e consolidar este board/STATUS.
+- Entrega: 300 vetores determinísticos (fronteira + pseudo-aleatórios seed `0xACE1`) + `RET` com `SP==0xFFFF`; integração das branches `agent/*` sem rebase/rewrite.
 - Handoff: `docs/handoffs/opencode.md`.
 
-### 2. Contrato de dispositivo para porta `0x201` / `IN`/`OUT`/`CLI`/`STI` do callee `0x2EF8` — agente ChatGPT (OpenAI)
-- Branch: `agent/chatgpt-call-contract` (a partir da baseline acima).
-- Escopo:
-  - Produzir evidência verificável para as rotinas `0x2EF8..0x2F81` e `0x79FB..0x7A43` (áreas, instruções, portas, efeitos de memória/registradores/flags).
-  - Criar/estender artefato golden + script de verificação estática (sem reutilizar o decoder Rust) que destaque `IN/OUT` na porta `0x0201`, `CLI/STI`, loops e acessos globais.
-  - Especificar o modelo mínimo de dispositivo/estado (`guest_io_in8/out8`, `IF`, timing determinístico) necessário para futuramente tornar o `CALL rel16` implementável sem semântica falsa; **não** alterar o codegen para simular o callee como resolvido.
-  - Documentar em `docs/CALL_CONTRACT_PORT_0x201.md` (ou equivalente), com limitações explícitas.
-- Critério de pronto: script/golden executam contra o `VIKINGS.EXE` real e passam; `cargo test`/pipeline continuam verdes; handoff em `docs/handoffs/chatgpt.md`.
+### 2. Contrato de dispositivo para porta `0x201` / `IN`/`OUT`/`CLI`/`STI` do callee `0x2EF8` — CONCLUÍDO (especificação)
+- Branch/commit integrado: `agent/chatgpt-call-contract` @ `5f0f929` (merge preservado).
+- Entregas: `docs/CALL_CONTRACT_PORT_0x201.md`, `scripts/verify_lv1_call_2ef8_port201.py`, `tests/golden/lv1_call_2ef8_port201.json`, `docs/handoffs/chatgpt.md`.
+- Conclusão: modelo mínimo especificado (`guest_io_in8/out8`, `IF`, latch/timing determinístico da porta 0x201); **não implementado**; `CALL rel16` continua fail-fast.
 
-### 3. Auditoria da preservação de `DS` na cadeia de init até `CALL 0x2352` — agente Claude (Anthropic)
-- Branch: `agent/claude-ds-init-audit` (a partir da baseline acima).
-- Escopo:
-  - Provar ou refutar que `DS = load_seg + 0x184E` no callsite `0x001E` (`CALL 0x2352`), auditando os routines chamados antes (`0x2948`, `0x2989`, `0x2AB8`, `0x7561`, `0x67FF`, `0x2CA3`, `0x08B8`, `0x1080`) e qualquer caminho/IRQ/interrupção que altere `DS` sem restaurar.
-  - Registrar evidências por endereço de load, bytes e efeito; apontar rotinas que usam `push ds/pop ds` ou far calls que possam mudar `DS`.
-  - Se possível, adicionar script/verificador/golden reproduzível (sem reutilizar o decoder Rust) e atualizar `docs/MZ_LOAD_MAP_LV1.md` ou criar `docs/DS_INIT_AUDIT_LV1.md`.
-  - Não alterar semântica do codegen; apenas evidência/documentação/verificação.
-- Critério de pronto: documento com conclusão clara (provado/refutado/parcial) + evidências e testes; `cargo test`/pipeline verdes; handoff em `docs/handoffs/claude.md`.
+### 3. Auditoria da preservação de `DS` na cadeia de init até `CALL 0x2352` — CONCLUÍDO (parcial/forte)
+- Branch/commit integrado: `agent/claude-ds-audit` @ `31f48c8` (merge preservado).
+- Entregas: `docs/DS_INIT_AUDIT_LV1.md`, `scripts/verify_lv1_ds_init_audit.py`, `tests/golden/lv1_ds_init_audit.json`, `docs/handoffs/claude.md`.
+- Conclusão: **parcial/forte evidência** — DS estabelecido como DGROUP por `0x2948` e nenhum DS-mutation nos corpos escaneados da cadeia de init; falta prova total do grafo far-callee/callback/IRQ.
 
 ## Próxima consolidação (OpenCode)
 
-1. Revisar commits das branches `agent/*`.
-2. Integrar na branch de integração o que passar nos testes (sem tocar `main`).
-3. Atualizar este board, `docs/STATUS.md` e o PR #3.
+1. Se houver novos commits em `agent/*`, revisar diffs e integrar preservando histórico.
+2. Lacunas restantes: prova total de DS (far-callees `0x0BAD:*` / callbacks / IRQ) e implementação futura do device model da porta `0x201` com harness determinístico.
+3. Manter PR #3 atualizada; não tocar em `main`.
