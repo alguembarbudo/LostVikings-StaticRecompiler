@@ -278,8 +278,8 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::MovReg8Imm8 { reg, imm } => IrOp::MovReg8Imm8 { reg: map_reg8(reg), imm: *imm },
             Instr::PushReg16 { reg } => IrOp::PushReg16 { reg: map_reg(reg) },
             Instr::PopReg16 { reg } => IrOp::PopReg16 { reg: map_reg(reg) },
-            Instr::PushSeg { seg } => IrOp::PushSeg { seg: *seg },
-            Instr::PopSeg { seg } => IrOp::PopSeg { seg: *seg },
+            Instr::PushSeg { seg } => if *seg <= 3 { IrOp::PushSeg { seg: *seg } } else { IrOp::Unsupported { name: "PUSH FS/GS" } },
+            Instr::PopSeg { seg } => if *seg <= 3 { IrOp::PopSeg { seg: *seg } } else { IrOp::Unsupported { name: "POP FS/GS" } },
             Instr::NotReg16 { reg } => IrOp::NotReg16 { reg: map_reg(reg) },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(reg), imm } if matches!(reg, crate::decoder::X86Reg16::AX) => IrOp::TestAxImm16 { imm: *imm },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(_), .. } => { return Err(LowerError{offset:d.offset, reason:"TEST r16,imm16 only AX supported for now".into()}); }
