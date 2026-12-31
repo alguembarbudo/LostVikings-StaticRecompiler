@@ -1,6 +1,7 @@
 pub mod codegen_aarch64;
 pub mod codegen_c;
 pub mod decoder;
+pub mod discovery;
 pub mod ir;
 
 pub const CANDIDATE_A_START: u16 = 0x2352;
