@@ -232,3 +232,25 @@ fn vector_case4_zf0_is_blocked_by_unresolved_call() {
 
 
 
+
+
+#[test]
+fn emit_aarch64_ret_near_wraps_ss_offset_and_sp() {
+    let program = ir::IrProgram {
+        start_offset: 0x2000,
+        instrs: vec![
+            ir::IrInstr { source_offset: 0x2000, source_len: 1, op: IrOp::RetNear },
+        ],
+    };
+    let asm = codegen_aarch64::generate_aarch64(
+        &program,
+        &codegen_aarch64::AArch64Options::default(),
+    ).expect("emit RET");
+    assert!(asm.contains("ldrh w9, [x19, #24] // SS"));
+    assert!(asm.contains("ldrh w10, [x19, #14] // SP"));
+    assert!(asm.contains("add w11, w10, #1"));
+    assert!(asm.contains("uxth w11, w11"), "second stack-byte offset must wrap at 16 bits");
+    assert!(asm.contains("add w10, w10, #2"));
+    assert!(asm.contains("uxth w10, w10"), "SP after RET must wrap at 16 bits");
+    assert!(asm.contains("and w13, w13, #0xFFFFF"), "second byte must wrap on the 20-bit bus");
+}

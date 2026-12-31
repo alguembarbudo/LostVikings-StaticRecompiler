@@ -58,6 +58,25 @@ int main(void) {
     assert(!guest_pop16(&s, mem, 0x100, &v));
     assert(s.halted && s.error_code == 2 && s.sp == 0xFFF0);
 
+    /* A word at the last physical byte wraps its high byte to physical 0. */
+    mem[0xFFFFF] = 0x78;
+    mem[0x00000] = 0x56;
+    assert(guest_read16(mem, sizeof(mem), 0xFFFF, 0x000F, &v) && v == 0x5678);
+    assert(guest_write16(mem, sizeof(mem), 0xFFFF, 0x000F, 0xABCD));
+    assert(mem[0xFFFFF] == 0xCD && mem[0x00000] == 0xAB);
+
+    /* RET near wraps SP from FFFF to 0001 and reads the word through SS:FFFF. */
+    guest_reset(&s); s.ss = 0x1000; s.sp = 0xFFFF;
+    assert(guest_write16(mem, sizeof(mem), s.ss, s.sp, 0xBEEF));
+    assert(guest_ret_near(&s, mem, sizeof(mem)));
+    assert(s.ip == 0xBEEF && s.sp == 0x0001 && s.halted && s.error_code == 0);
+
+    /* RET near also wraps the physical 20-bit bus between its two bytes. */
+    guest_reset(&s); s.ss = 0xFFFF; s.sp = 0x000F;
+    mem[0xFFFFF] = 0x34; mem[0x00000] = 0x12;
+    assert(guest_ret_near(&s, mem, sizeof(mem)));
+    assert(s.ip == 0x1234 && s.sp == 0x0011 && s.halted && s.error_code == 0);
+
     puts("GUEST_RUNTIME_TESTS_PASS");
     return 0;
 }
