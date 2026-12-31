@@ -40,5 +40,8 @@ if ($env:LV1_EXE) {
     Write-Host "== MZ load map verify =="
     python scripts/verify_lv1_mz_load_map.py $env:LV1_EXE
     if ($LASTEXITCODE -ne 0) { throw "MZ load map verification failed" }
+    Write-Host "== DS init audit verify =="
+    python scripts/verify_lv1_ds_init_audit.py $env:LV1_EXE
+    if ($LASTEXITCODE -ne 0) { throw "DS init audit verification failed" }
 }
 
