@@ -209,6 +209,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::MovReg8Reg8{..} | IrOp::TestAlImm8{..} | IrOp::TestReg8Imm8{..} | IrOp::TestReg8Reg8{..} | IrOp::AndAlImm8{..} | IrOp::XorReg8Imm8{..} | IrOp::NotReg8{..} | IrOp::InAlDx | IrOp::OutDxAl => { panic!("8bit/io op not supported in this tiny evaluator"); }
             IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} => { panic!("control-flow op not supported in this tiny evaluator"); }
             IrOp::CmpAxImm16{..} | IrOp::CmpAlImm8{..} | IrOp::TestAxImm16{..} | IrOp::MovReg8Imm8{..} => { panic!("cmp/test/mov8imm not supported in this tiny evaluator"); }
+            IrOp::PushReg16{..} | IrOp::PopReg16{..} | IrOp::PushSeg{..} | IrOp::PopSeg{..} | IrOp::NotReg16{..} | IrOp::TestMem8Imm8{..} => { panic!("stack/not/testmem8 not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");

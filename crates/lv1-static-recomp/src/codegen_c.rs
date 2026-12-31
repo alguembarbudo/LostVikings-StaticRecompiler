@@ -198,6 +198,33 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 };
                 let _ = writeln!(out, "    {{ uint8_t v8 = 0x{imm:02X}u; {set} }}");
             }
+            IrOp::PushReg16 { reg } => {
+                let rv = match reg { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    if (!guest_push16(s, mem, mem_len, {rv})) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }}");
+            }
+            IrOp::PopReg16 { reg } => {
+                out.push_str("    { uint16_t v=0; if (!guest_pop16(s, mem, mem_len, &v)) { s->ax=ax; s->halted=1; s->error_code=2; return; } ");
+                let set = match reg { crate::ir::Reg16::AX=>"ax=v;", crate::ir::Reg16::CX=>"s->cx=v;", crate::ir::Reg16::DX=>"s->dx=v;", crate::ir::Reg16::BX=>"s->bx=v;", crate::ir::Reg16::SP=>"s->sp=v;", crate::ir::Reg16::BP=>"s->bp=v;", crate::ir::Reg16::SI=>"s->si=v;", crate::ir::Reg16::DI=>"s->di=v;" };
+                out.push_str(set);
+                out.push_str(" }\n");
+            }
+            IrOp::PushSeg { seg } => {
+                let rv = match seg { 0=>"s->es", 2=>"s->ss", 3=>"s->ds", _=>"s->cs" };
+                let _ = writeln!(out, "    if (!guest_push16(s, mem, mem_len, {rv})) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }}");
+            }
+            IrOp::PopSeg { seg } => {
+                out.push_str("    { uint16_t v=0; if (!guest_pop16(s, mem, mem_len, &v)) { s->ax=ax; s->halted=1; s->error_code=2; return; } ");
+                let set = match seg { 0=>"s->es=v;", 2=>"s->ss=v;", 3=>"s->ds=v;", _=>"s->cs=v;" };
+                out.push_str(set);
+                out.push_str(" }\n");
+            }
+            IrOp::NotReg16 { reg } => {
+                let (get,set) = match reg { crate::ir::Reg16::AX=>("ax".to_string(),"ax = (uint16_t)(~ax);".to_string()), crate::ir::Reg16::CX=>("s->cx".to_string(),"s->cx = (uint16_t)(~s->cx);".to_string()), crate::ir::Reg16::DX=>("s->dx".to_string(),"s->dx = (uint16_t)(~s->dx);".to_string()), crate::ir::Reg16::BX=>("s->bx".to_string(),"s->bx = (uint16_t)(~s->bx);".to_string()), crate::ir::Reg16::SP=>("s->sp".to_string(),"s->sp = (uint16_t)(~s->sp);".to_string()), crate::ir::Reg16::BP=>("s->bp".to_string(),"s->bp = (uint16_t)(~s->bp);".to_string()), crate::ir::Reg16::SI=>("s->si".to_string(),"s->si = (uint16_t)(~s->si);".to_string()), crate::ir::Reg16::DI=>("s->di".to_string(),"s->di = (uint16_t)(~s->di);".to_string()) };
+                let _ = writeln!(out, "    {{ (void){get}; {set} }}");
+            }
+            IrOp::TestMem8Imm8 { addr, imm } => {
+                let _ = writeln!(out, "    {{ uint8_t v=0; if (!guest_read8(mem, mem_len, s->ds, 0x{addr:04X}, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint8_t rr=(uint8_t)(v & 0x{imm:02X}u); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");

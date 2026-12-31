@@ -103,6 +103,14 @@ fn emit_set_flags_from_w11(out: &mut String) {
     let _ = writeln!(out, "    strb w9, [x19, #{}]", OFF_AF_DEFINED);
 }
 
+fn emit_read8_ds(out: &mut String, addr: u16) {
+    let _ = writeln!(out, "    ldrh w9, [x19, #{}] // DS", OFF_DS);
+    let _ = writeln!(out, "    mov w10, #0x{addr:04X}");
+    out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n");
+    out.push_str("    cmp x12, x21\n    b.hs .Lmem_fault\n");
+    out.push_str("    add x14, x20, x12\n    ldrb w11, [x14]\n");
+}
+
 // Bytewise real-mode access. The second byte uses (offset+1) modulo 2^16,
 // then independently applies the 20-bit physical bus mask.
 fn emit_read16_ds(out: &mut String, addr: u16) {
@@ -343,6 +351,31 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             IrOp::MovReg8Imm8 { reg, imm } => {
                 let _ = writeln!(out, "    mov w9, #0x{imm:02X}");
                 match reg { crate::ir::Reg8::AL => out.push_str("    bfi w22, w9, #0, #8\n"), crate::ir::Reg8::AH => out.push_str("    bfi w22, w9, #8, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+            }
+            IrOp::NotReg16 { reg } => {
+                let off = match reg { crate::ir::Reg16::AX=>0u32, crate::ir::Reg16::BX=>2, crate::ir::Reg16::CX=>4, crate::ir::Reg16::DX=>6, crate::ir::Reg16::SI=>8, crate::ir::Reg16::DI=>10, crate::ir::Reg16::BP=>12, crate::ir::Reg16::SP=>14 };
+                if matches!(reg, crate::ir::Reg16::AX) { out.push_str("    mvn w22, w22\n    uxth w22, w22\n"); }
+                else { let _ = writeln!(out, "    ldrh w9, [x19, #{}]", off); out.push_str("    mvn w9, w9\n    uxth w9, w9\n"); let _ = writeln!(out, "    strh w9, [x19, #{}]", off); }
+            }
+            IrOp::TestMem8Imm8 { addr, imm } => {
+                emit_read8_ds(&mut out, *addr);
+                let _ = writeln!(out, "    mov w12, #0x{imm:02X}");
+                out.push_str("    and w11, w11, w12\n");
+                // set flags from 8-bit result in w11
+                let _ = writeln!(out, "    cmp w11, #0\n    cset w10, eq\n    strb w10, [x19, #{}]", OFF_ZF);
+                out.push_str("    lsr w10, w11, #7\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_SF);
+                out.push_str("    eor w10, w11, w11, lsr #4\n    eor w10, w10, w10, lsr #2\n    eor w10, w10, w10, lsr #1\n    mvn w10, w10\n    and w10, w10, #1\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_PF);
+                out.push_str("    mov w10, #0\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_CF);
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_OF);
+            }
+            IrOp::PushReg16 { .. } | IrOp::PopReg16 { .. } | IrOp::PushSeg { .. } | IrOp::PopSeg { .. } => {
+                out.push_str("    // PUSH/POP not yet implemented in AArch64 asm emitter (C path supported)\n");
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                emit_fail(&mut out, 2);
+                continue;
             }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 if !opts.allow_call_failfast_stub {
