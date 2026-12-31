@@ -168,6 +168,173 @@ static void test_entry_state_and_exact_write_set(void) {
     free(mem);
 }
 
+/* Deterministic pseudo-random generator (xorshift16) for boundary/random
+ * differential vectors; no runtime entropy so results are reproducible. */
+static uint16_t xorshift16(uint16_t *state) {
+    uint16_t x = *state;
+    x ^= (uint16_t)(x << 7);
+    x ^= (uint16_t)(x >> 9);
+    x ^= (uint16_t)(x << 8);
+    *state = x;
+    return x;
+}
+
+static uint8_t parity_even_byte(uint8_t p) {
+    p ^= (uint8_t)(p >> 4);
+    p ^= (uint8_t)(p >> 2);
+    p ^= (uint8_t)(p >> 1);
+    return (uint8_t)((p & 1u) == 0u);
+}
+
+/*
+ * Deterministic differential/contract sweep for the ZF==1 path:
+ * compares AOT vs independent reference and the closed-form expected outputs
+ * over many boundary/random 16-bit inputs and DS/SS segment choices.
+ */
+static void test_random_and_boundary_vectors(void) {
+    const size_t MEM = GUEST_MEM_MIN_SIZE;
+    static const uint16_t boundary[] = {
+        0x0000, 0x0001, 0x7FFF, 0x8000, 0xFFFE, 0xFFFF, 0xAAAA, 0x5555, 0x1234, 0xEDCB
+    };
+    uint8_t *mem_a = (uint8_t*)calloc(1, MEM);
+    uint8_t *mem_r = (uint8_t*)calloc(1, MEM);
+    uint16_t rng = 0xACE1u;
+    int cases = 0;
+
+    for (int i = 0; i < 300; i++) {
+        uint16_t ds, ss, sp = 0xFFFE;
+        uint16_t m86de, m03ba, m03b6_init;
+        uint16_t exp_b6, exp_b8, exp_ba, exp_ax, and_val;
+        uint8_t exp_zf, exp_sf, exp_pf;
+        GuestState aot, ref;
+
+        if (i < 120) {
+            /* Cartesian-ish boundary mix. */
+            ds = (i % 3 == 0) ? 0x0000 : (i % 3 == 1) ? 0x1000 : 0xABCD;
+            ss = (i % 2 == 0) ? 0x2000 : 0x0000;
+            m86de = boundary[i % 10];
+            m03ba = boundary[(i / 10) % 10];
+            m03b6_init = boundary[(i / 100) % 10];
+        } else {
+            ds = xorshift16(&rng);
+            ss = xorshift16(&rng);
+            m86de = xorshift16(&rng);
+            m03ba = xorshift16(&rng);
+            m03b6_init = xorshift16(&rng);
+        }
+
+        /* Skip segment combinations where the stack word aliases a data byte
+         * or where the RET read would overlap data writes. */
+        {
+            size_t stack_phys = (((size_t)ss << 4) + sp) & 0xFFFFFu;
+            int alias = 0;
+            static const uint16_t offs[] = {0x86DAu, 0x86DBu, 0x86DCu, 0x86DDu, 0x86DEu, 0x86DFu,
+                                            0x03B6u, 0x03B7u, 0x03B8u, 0x03B9u, 0x03BAu, 0x03BBu};
+            for (size_t k = 0; k < sizeof(offs)/sizeof(offs[0]); k++) {
+                size_t p = (((size_t)ds << 4) + offs[k]) & 0xFFFFFu;
+                size_t ret_lo = stack_phys;
+                size_t ret_hi = (((size_t)ss << 4) + (uint16_t)(sp + 1u)) & 0xFFFFFu;
+                if (p == ret_lo || p == ret_hi) { alias = 1; break; }
+            }
+            if (alias) continue;
+        }
+
+        memset(mem_a, 0, MEM); memset(mem_r, 0, MEM);
+        guest_reset(&aot); guest_reset(&ref);
+        aot.ds = ref.ds = ds; aot.ss = ref.ss = ss; aot.sp = ref.sp = sp;
+        /* Initial AX/garbage flags must be irrelevant on ZF==1. */
+        aot.ax = 0xBEEF; aot.bx = 0x1111; aot.zf = 1; aot.cf = 1; aot.of = 1;
+        guest_write16(mem_a, MEM, ss, sp, 0x1234);
+        guest_write16(mem_r, MEM, ss, sp, 0x1234);
+        guest_write16(mem_a, MEM, ds, 0x86DA, 0x0000);
+        guest_write16(mem_r, MEM, ds, 0x86DA, 0x0000);
+        guest_write16(mem_a, MEM, ds, 0x86DC, 0xDEAD);
+        guest_write16(mem_r, MEM, ds, 0x86DC, 0xDEAD);
+        guest_write16(mem_a, MEM, ds, 0x86DE, m86de);
+        guest_write16(mem_r, MEM, ds, 0x86DE, m86de);
+        guest_write16(mem_a, MEM, ds, 0x03B6, m03b6_init);
+        guest_write16(mem_r, MEM, ds, 0x03B6, m03b6_init);
+        guest_write16(mem_a, MEM, ds, 0x03B8, 0xBEEF);
+        guest_write16(mem_r, MEM, ds, 0x03B8, 0xBEEF);
+        guest_write16(mem_a, MEM, ds, 0x03BA, m03ba);
+        guest_write16(mem_r, MEM, ds, 0x03BA, m03ba);
+
+        candidate_a(&aot, mem_a, MEM);
+        ref_candidate_a_zf1(&ref, mem_r, MEM);
+
+        exp_b6 = m86de;                         /* OR with AX=0 */
+        and_val = (uint16_t)((m86de ^ m03ba) & exp_b6);
+        exp_b8 = and_val;
+        exp_ba = exp_b6;
+        exp_ax = exp_b6;                        /* MOV AX,[03B6] after AND */
+        exp_zf = (and_val == 0) ? 1 : 0;
+        exp_sf = ((and_val & 0x8000u) != 0) ? 1 : 0;
+        exp_pf = parity_even_byte((uint8_t)and_val);
+
+        cases++;
+        check(aot.halted == 1 && aot.error_code == 0, "rand aot halt/error");
+        check(ref.halted == 1 && ref.error_code == 0, "rand ref halt/error");
+        check_u16(aot.ax, exp_ax, "rand ax");
+        check_u16(aot.ip, 0x1234, "rand ip");
+        check_u16(aot.sp, 0x0000, "rand sp");
+        check(aot.zf == exp_zf && aot.sf == exp_sf && aot.pf == exp_pf &&
+              aot.cf == 0 && aot.of == 0 && aot.af_defined == 0, "rand flags");
+        { uint16_t v;
+          guest_read16(mem_a, MEM, ds, 0x03B6, &v); check_u16(v, exp_b6, "rand mem03B6");
+          guest_read16(mem_a, MEM, ds, 0x03B8, &v); check_u16(v, exp_b8, "rand mem03B8");
+          guest_read16(mem_a, MEM, ds, 0x03BA, &v); check_u16(v, exp_ba, "rand mem03BA");
+          guest_read16(mem_a, MEM, ds, 0x86DC, &v); check_u16(v, 0xDEAD, "rand mem86DC untouched");
+          guest_read16(mem_a, MEM, ds, 0x86DA, &v); check_u16(v, 0x0000, "rand mem86DA unchanged");
+        }
+        /* Full differential against independent reference. */
+        check_u16(aot.ax, ref.ax, "rand diff ax");
+        check_u16(aot.ip, ref.ip, "rand diff ip");
+        check_u16(aot.sp, ref.sp, "rand diff sp");
+        check(aot.zf == ref.zf && aot.sf == ref.sf && aot.pf == ref.pf &&
+              aot.cf == ref.cf && aot.of == ref.of, "rand diff flags");
+        { uint16_t va, vr;
+          guest_read16(mem_a, MEM, ds, 0x03B6, &va); guest_read16(mem_r, MEM, ds, 0x03B6, &vr); check_u16(va, vr, "rand diff 03B6");
+          guest_read16(mem_a, MEM, ds, 0x03B8, &va); guest_read16(mem_r, MEM, ds, 0x03B8, &vr); check_u16(va, vr, "rand diff 03B8");
+          guest_read16(mem_a, MEM, ds, 0x03BA, &va); guest_read16(mem_r, MEM, ds, 0x03BA, &vr); check_u16(va, vr, "rand diff 03BA");
+        }
+    }
+    printf("CASE random_boundary_vectors (%d cases)\n", cases);
+    free(mem_a); free(mem_r);
+}
+
+/* RET near with SP==0xFFFF: return word is split across SS:0xFFFF and SS:0x0000
+ * (16-bit offset wrap inside the same segment); SP wraps to 0x0001. */
+static void test_ret_stack_pointer_wrap(void) {
+    const size_t MEM = GUEST_MEM_MIN_SIZE;
+    uint8_t *mem = (uint8_t*)calloc(1, MEM);
+    GuestState s;
+    guest_reset(&s);
+    s.ds = 0x1000; s.ss = 0x3000; s.sp = 0xFFFF;
+    guest_write16(mem, MEM, s.ss, s.sp, 0xC3A5); /* lows at FFFF, high at 0000 */
+    guest_write16(mem, MEM, s.ds, 0x86DA, 0x0000);
+    guest_write16(mem, MEM, s.ds, 0x86DE, 0x1234);
+    guest_write16(mem, MEM, s.ds, 0x03BA, 0xFFFF);
+    guest_write16(mem, MEM, s.ds, 0x03B6, 0x0000);
+
+    candidate_a(&s, mem, MEM);
+    printf("CASE ret_stack_pointer_wrap\n");
+    check(s.halted == 1 && s.error_code == 0, "wrap halted/error");
+    check_u16(s.ip, 0xC3A5, "wrap ip from wrapped stack word");
+    check_u16(s.sp, 0x0001, "wrap sp after RET");
+    check_u16(s.ax, 0x1234, "wrap ax");
+    check(s.zf == 1 && s.sf == 0 && s.pf == 1 && s.cf == 0 && s.of == 0, "wrap flags");
+    { uint8_t lo, hi;
+      guest_read8(mem, MEM, s.ss, 0xFFFF, &lo); guest_read8(mem, MEM, s.ss, 0x0000, &hi);
+      check(lo == 0xA5 && hi == 0xC3, "wrap stack bytes unchanged");
+    }
+    { uint16_t v;
+      guest_read16(mem, MEM, s.ds, 0x03B6, &v); check_u16(v, 0x1234, "wrap mem03B6");
+      guest_read16(mem, MEM, s.ds, 0x03B8, &v); check_u16(v, 0x0000, "wrap mem03B8");
+      guest_read16(mem, MEM, s.ds, 0x03BA, &v); check_u16(v, 0x1234, "wrap mem03BA");
+    }
+    free(mem);
+}
+
 int main(void) {
     run_case("case1_zf1", 0x0000,0x0000, 0x0000,0x0000,0x0000,0xFFFF, 0x0000,0x0000,0x0000,0x0000, 1,0,1,0,0);
     run_case("case2_zf1", 0x0000,0x0000, 0x0000,0x1234,0xFFFF,0x0000, 0x1234,0x1234,0x0000,0x1234, 1,0,1,0,0);
@@ -176,6 +343,8 @@ int main(void) {
              0xAAAA,0xAAAA,0xAAAA,0xAAAA, 0,1,1,0,0);
     test_case4_blocked();
     test_entry_state_and_exact_write_set();
+    test_random_and_boundary_vectors();
+    test_ret_stack_pointer_wrap();
     if (g_fail==0) { printf("ALL TESTS PASS\n"); return 0; }
     printf("FAILURES=%d\n", g_fail); return 1;
 }
