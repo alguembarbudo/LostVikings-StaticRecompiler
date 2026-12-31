@@ -377,6 +377,12 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 emit_fail(&mut out, 2);
                 continue;
             }
+            IrOp::MovSregToReg16 { .. } | IrOp::MovReg16ToSreg { .. } | IrOp::ShiftReg16Imm8 { .. } | IrOp::ShiftReg16Cl { .. } | IrOp::AluReg16Imm { .. } | IrOp::AluReg8Imm { .. } => {
+                out.push_str("    // SREG/SHIFT/ALU-imm (reg form) not yet implemented in AArch64 asm emitter (C path supported)\n");
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                emit_fail(&mut out, 2);
+                continue;
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 if !opts.allow_call_failfast_stub {
                     return Err(CodegenError {
