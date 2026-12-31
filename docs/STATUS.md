@@ -1,20 +1,21 @@
 ﻿# Status (execução)
 
-## Atual (branch feat/candidate-a-zf1-exec)
-- Primeiro caminho AOT executável implementado para Candidate A (LV1/VIKINGS.EXE, range load 0x2352..0x237E).
-- Decoder x86-16 + IR + codegen AOT para C e AArch64 (sem interpretador x86 em runtime).
-- `CALL rel16` não resolvido (0x2EF8) permanece **bloqueado**: codegen falha por padrão; modo stub explícito gera fail-fast em runtime (`error_code=1`).
-- Testes Rust: `cargo test -q` (10 passed) cobrindo decode/IR/codegen/fail-fast e vetores ZF=1 (casos 1-3) + caso 4 bloqueado.
-- Diferencial C compilado (host MinGW GCC) vs referência independente: PASS (casos 1-3; caso 4 bloqueado).
-- Compilação ARM64 (devkitA64 `aarch64-none-elf-gcc`) dos objetos gerados: OK.
+## Atual — branch `feat/guest-state-segmented-runtime` / PR #3
+- Runtime guest segmentado (`GuestState` + helpers de memória real-mode 20-bit) integrado ao codegen C e ao emitter AArch64.
+- `CALL rel16` para `0x2EF8` continua **bloqueado por padrão** (fail-fast); `allow_call_failfast_stub` gera apenas caminho bloqueado de harness.
+- Contrato do callee `0x2EF8` auditado estaticamente: `IN/OUT` na porta `0x201`, `CLI/STI`, loops de timing e chamada aninhada `0x79FB` -> não lifting no modelo atual (`docs/CALLEE_CONTRACT_LV1_0x2EF8.md`).
+- Contrato de entrada/saída do caminho ZF==1 do Candidate A documentado e testado (`docs/CANDIDATE_A_INPUT_CONTRACT.md`).
+- Golden decode independente + verificador Python (`scripts/verify_candidate_a_decode.py`, `tests/golden/candidate_a_decode.json`).
+- Mapa MZ/relocação + evidência de `DGROUP = load_seg + 0x184E` (`scripts/verify_lv1_mz_load_map.py`, `tests/golden/lv1_mz_load_map.json`, `docs/MZ_LOAD_MAP_LV1.md`).
+- Validação local: `cargo test` 14/14; `scripts/build_and_test.ps1` -> `ALL TESTS PASS`, `GUEST_RUNTIME_TESTS_PASS`, `AARCH64_OBJECTS_OK`; com `LV1_EXE` definido -> `GOLDEN_DECODE_PASS`, `MZ_MAP_PASS`.
 
-## Comandos
-```powershell
-cargo test -q
-powershell -ExecutionPolicy Bypass -File scripts/build_and_test.ps1
-```
+## Em andamento (ver `docs/TASK_BOARD.md`)
+- Auditoria de preservação de `DS` na cadeia de init até `CALL 0x2352` (agente Claude).
+- Contrato/modelo de dispositivo para porta `0x201` e instruções `IN/OUT/CLI/STI` do callee `0x2EF8` (agente ChatGPT).
+- Oráculo diferencial ZF==1 ampliado (vetores de fronteira/aleatórios) e integração das branches dos agentes (OpenCode).
 
 ## Limitações
-- Sem DS/SS/CS real (memória flat 64KB); sem ABI DOS completa; sem callee 0x2EF8.
-- Sem empacotamento NRO/Switch ainda; próximo passo: runtime guest completo + harness de link + ampliar subset/fluxos validados.
-- Nenhum binário/ROM/DAT original no repo.
+- `main` não foi alterada; nenhum executável original, ROM, DAT ou binário gerado é versionado.
+- Sem empacotamento NRO/Switch; compilação de objetos AArch64 não equivale a link/runtime completo.
+- A20 fixo em wrap de 20 bits.
+- `DS` no callsite ainda depende de prova formal da cadeia de init (tarefa em andamento).

@@ -14,7 +14,7 @@ Status: automated independent verification available; human review sign-off stil
 ## How to run
 
 ```powershell
-python scripts\verify_candidate_a_decode.py "C:\Games\Lost Vikings 1\VIKINGS.EXE"
+python scripts\verify_candidate_a_decode.py "<path-to-VIKINGS.EXE>"
 ```
 
 Expected output:

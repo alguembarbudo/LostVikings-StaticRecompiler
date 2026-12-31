@@ -9,7 +9,7 @@ Status: static verification with machine-checked golden; supports the `DS = load
 - Verifier: `scripts/verify_lv1_mz_load_map.py`.
 - Run (path passed at runtime, read-only):
   ```powershell
-  python scripts\verify_lv1_mz_load_map.py "C:\Games\Lost Vikings 1\VIKINGS.EXE"
+  python scripts\verify_lv1_mz_load_map.py "<path-to-VIKINGS.EXE>"
   ```
 
 ## MZ header facts (verified)
