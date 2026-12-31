@@ -19,6 +19,7 @@ cargo run -q -p lv1-static-recomp -- emit-c --candidate-i | Set-Content -Encodin
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-j | Set-Content -Encoding UTF8 out/generated_candidate_j.c
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-k | Set-Content -Encoding UTF8 out/generated_candidate_k.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "F8 F9 FA FB C3" --start 0x0100 --end 0x0104 --name candidate_flags | Set-Content -Encoding UTF8 out/generated_candidate_flags.c
+cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 8B 0E AA 00 89 0E AC 00 8B D9 8B C3 C3" --start 0x100 --end 0x10F --name cand_regs | Set-Content -Encoding UTF8 out/generated_cand_regs.c
 
 Write-Host "== host compile+run differential =="
 $mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
@@ -40,6 +41,10 @@ if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (pure init cand
 if ($LASTEXITCODE -ne 0) { throw "host compile failed (flags/irq hook)" }
 & .\out\test_candidate_flags_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (flags/irq hook)" }
+& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_regs.c out/generated_cand_regs.c -o out/test_candidate_regs_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host compile failed (regs)" }
+& .\out\test_candidate_regs_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (regs)" }
 
 Write-Host "== guest runtime helper tests =="
 & $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime tests/runtime/test_guest_rt.c -o out/test_guest_rt_host.exe

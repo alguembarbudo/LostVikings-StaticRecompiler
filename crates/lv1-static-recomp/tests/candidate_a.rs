@@ -205,6 +205,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::Sti => { /* iflag=1, shadow */ ip = ins.source_offset + ins.source_len; }
             IrOp::Clc => { s.cf=0; ip = ins.source_offset + ins.source_len; }
             IrOp::Stc => { s.cf=1; ip = ins.source_offset + ins.source_len; }
+            IrOp::MovRegImm16{..} | IrOp::LoadRegMem16{..} | IrOp::StoreRegMem16{..} | IrOp::MovRegReg16{..} => { panic!("generic reg16 op not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");

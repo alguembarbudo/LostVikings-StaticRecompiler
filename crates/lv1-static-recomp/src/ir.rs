@@ -1,10 +1,17 @@
-﻿use crate::decoder::{DecodedInstr, Instr, X86Reg16};
+use crate::decoder::{DecodedInstr, Instr, X86Reg16};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reg16 { AX, CX, DX, BX, SP, BP, SI, DI }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IrOp {
     MovAxImm16(u16),
     LoadAxMem16 { addr: u16 },   // AX = *(u16*)mem[addr] (DS:addr abstracted)
     StoreAxMem16 { addr: u16 },  // *(u16*)mem[addr] = AX
+    MovRegImm16 { reg: Reg16, imm: u16 },
+    LoadRegMem16 { reg: Reg16, addr: u16 },
+    StoreRegMem16 { addr: u16, reg: Reg16 },
+    MovRegReg16 { dst: Reg16, src: Reg16 },
     StoreImm16 { addr: u16, imm: u16 }, // *(u16*)mem[addr] = imm16
     StoreImm8 { addr: u16, imm: u8 },   // *(u8*)mem[addr] = imm8
     TestMemImm16 { addr: u16, imm: u16 }, // sets flags from mem&imm
@@ -51,16 +58,26 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
     let start_offset = decoded[0].offset;
     let mut instrs = Vec::with_capacity(decoded.len());
     for d in decoded {
+        let map_reg = |r: &X86Reg16| -> Reg16 {
+            match r { X86Reg16::AX=>Reg16::AX, X86Reg16::CX=>Reg16::CX, X86Reg16::DX=>Reg16::DX, X86Reg16::BX=>Reg16::BX, X86Reg16::SP=>Reg16::SP, X86Reg16::BP=>Reg16::BP, X86Reg16::SI=>Reg16::SI, X86Reg16::DI=>Reg16::DI }
+        };
         let op = match &d.instr {
             Instr::MovRegImm16 { reg: X86Reg16::AX, imm } => IrOp::MovAxImm16(*imm),
+            Instr::MovRegImm16 { reg, imm } => IrOp::MovRegImm16 { reg: map_reg(reg), imm: *imm },
             Instr::MovRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::LoadAxMem16 { addr: *addr },
+            Instr::MovRegMemAbs16 { reg, addr } => IrOp::LoadRegMem16 { reg: map_reg(reg), addr: *addr },
             Instr::MovMemAbsReg16 { addr, reg: X86Reg16::AX } => IrOp::StoreAxMem16 { addr: *addr },
+            Instr::MovMemAbsReg16 { addr, reg } => IrOp::StoreRegMem16 { addr: *addr, reg: map_reg(reg) },
+            Instr::MovRegReg16 { dst, src } => IrOp::MovRegReg16 { dst: map_reg(dst), src: map_reg(src) },
             Instr::MovMemAbsImm16 { addr, imm } => IrOp::StoreImm16 { addr: *addr, imm: *imm },
             Instr::MovMemAbsImm8 { addr, imm } => IrOp::StoreImm8 { addr: *addr, imm: *imm },
             Instr::TestMemAbsImm16 { addr, imm } => IrOp::TestMemImm16 { addr: *addr, imm: *imm },
             Instr::OrRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::OrAxMem16 { addr: *addr },
             Instr::XorRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::XorAxMem16 { addr: *addr },
             Instr::AndRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::AndAxMem16 { addr: *addr },
+            Instr::OrRegMemAbs16 { .. } | Instr::XorRegMemAbs16 { .. } | Instr::AndRegMemAbs16 { .. } => {
+                return Err(LowerError{offset:d.offset, reason:"ALU op with unsupported reg (only AX supported)".into()});
+            }
             Instr::JzRel8 { target, .. } => IrOp::Jz { target_offset: *target, fallthrough_offset: d.offset.wrapping_add(d.len) },
             Instr::CallRel16 { target, return_ip, .. } => IrOp::CallRel16 { target_offset: *target, return_offset: *return_ip },
             Instr::RetNear => IrOp::RetNear,

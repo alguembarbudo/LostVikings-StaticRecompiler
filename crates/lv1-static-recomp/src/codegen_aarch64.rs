@@ -198,6 +198,40 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 out.push_str("    mov w22, w11\n");
             }
             IrOp::StoreAxMem16 { addr } => emit_write16_ds(&mut out, *addr),
+            IrOp::MovRegImm16 { reg, imm } => {
+                let off = match reg { crate::ir::Reg16::AX=>OFF_AX, crate::ir::Reg16::CX=>4, crate::ir::Reg16::DX=>6, crate::ir::Reg16::BX=>2, crate::ir::Reg16::SP=>OFF_SP, crate::ir::Reg16::BP=>12, crate::ir::Reg16::SI=>8, crate::ir::Reg16::DI=>10 };
+                let _ = writeln!(out, "    mov w9, #0x{imm:04X}");
+                if matches!(reg, crate::ir::Reg16::AX) { out.push_str("    mov w22, w9\n"); } else { let _ = writeln!(out, "    strh w9, [x19, #{off}]"); }
+            }
+            IrOp::LoadRegMem16 { reg, addr } => {
+                emit_read16_ds(&mut out, *addr);
+                let off = match reg { crate::ir::Reg16::AX=>OFF_AX, crate::ir::Reg16::CX=>4, crate::ir::Reg16::DX=>6, crate::ir::Reg16::BX=>2, crate::ir::Reg16::SP=>OFF_SP, crate::ir::Reg16::BP=>12, crate::ir::Reg16::SI=>8, crate::ir::Reg16::DI=>10 };
+                if matches!(reg, crate::ir::Reg16::AX) { out.push_str("    mov w22, w11\n"); } else { let _ = writeln!(out, "    strh w11, [x19, #{off}]"); }
+            }
+            IrOp::StoreRegMem16 { addr, reg } => {
+                let off = match reg { crate::ir::Reg16::AX=>OFF_AX, crate::ir::Reg16::CX=>4, crate::ir::Reg16::DX=>6, crate::ir::Reg16::BX=>2, crate::ir::Reg16::SP=>OFF_SP, crate::ir::Reg16::BP=>12, crate::ir::Reg16::SI=>8, crate::ir::Reg16::DI=>10 };
+                if matches!(reg, crate::ir::Reg16::AX) { emit_write16_ds(&mut out, *addr); }
+                else {
+                    let _ = writeln!(out, "    ldrh w11, [x19, #{off}] // src reg");
+                    // write w11 to mem[ds:addr] (reuse write sequence but with w11 as value)
+                    let next = addr.wrapping_add(1);
+                    let _ = writeln!(out, "    ldrh w9, [x19, #{}] // DS", OFF_DS);
+                    let _ = writeln!(out, "    mov w10, #0x{addr:04X}");
+                    out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n");
+                    out.push_str("    cmp x12, x21\n    b.hs .Lmem_fault\n");
+                    let _ = writeln!(out, "    mov w10, #0x{next:04X}");
+                    out.push_str("    add w13, w10, w9, lsl #4\n    and w13, w13, #0xFFFFF\n");
+                    out.push_str("    cmp x13, x21\n    b.hs .Lmem_fault\n");
+                    out.push_str("    add x14, x20, x12\n    strb w11, [x14]\n");
+                    out.push_str("    lsr w15, w11, #8\n    add x14, x20, x13\n    strb w15, [x14]\n");
+                }
+            }
+            IrOp::MovRegReg16 { dst, src } => {
+                let off_s = match src { crate::ir::Reg16::AX=>OFF_AX, crate::ir::Reg16::CX=>4, crate::ir::Reg16::DX=>6, crate::ir::Reg16::BX=>2, crate::ir::Reg16::SP=>OFF_SP, crate::ir::Reg16::BP=>12, crate::ir::Reg16::SI=>8, crate::ir::Reg16::DI=>10 };
+                let off_d = match dst { crate::ir::Reg16::AX=>OFF_AX, crate::ir::Reg16::CX=>4, crate::ir::Reg16::DX=>6, crate::ir::Reg16::BX=>2, crate::ir::Reg16::SP=>OFF_SP, crate::ir::Reg16::BP=>12, crate::ir::Reg16::SI=>8, crate::ir::Reg16::DI=>10 };
+                if matches!(src, crate::ir::Reg16::AX) { out.push_str("    mov w9, w22\n"); } else { let _ = writeln!(out, "    ldrh w9, [x19, #{off_s}]"); }
+                if matches!(dst, crate::ir::Reg16::AX) { out.push_str("    mov w22, w9\n"); } else { let _ = writeln!(out, "    strh w9, [x19, #{off_d}]"); }
+            }
             IrOp::StoreImm16 { addr, imm } => emit_write16_imm_ds(&mut out, *addr, *imm),
             IrOp::StoreImm8 { addr, imm } => emit_write8_imm_ds(&mut out, *addr, *imm),
             IrOp::TestMemImm16 { addr, imm } => {
