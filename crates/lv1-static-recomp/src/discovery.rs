@@ -89,7 +89,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                             break;
                         }
                         Instr::JzRel8{target,..} | Instr::JneRel8{target,..}
-                        | Instr::JcxzRel8{target,..} | Instr::LoopeRel8{target,..} => {
+                        | Instr::JcxzRel8{target,..} | Instr::LoopeRel8{target,..} | Instr::JccNear16{target,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::ConditionalTaken});
                             result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
                             if queued.insert(target) { queue.push_back(target); }

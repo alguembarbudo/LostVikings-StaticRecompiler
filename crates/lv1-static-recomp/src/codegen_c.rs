@@ -209,6 +209,17 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    goto loc_{target_offset:04X};");
                 continue;
             }
+            IrOp::Jcc { cond, target_offset, fallthrough_offset } => {
+                let c = match cond {
+                    crate::ir::Cond::O=>"s->of", crate::ir::Cond::No=>"!s->of", crate::ir::Cond::B=>"s->cf", crate::ir::Cond::Nb=>"!s->cf",
+                    crate::ir::Cond::E=>"s->zf", crate::ir::Cond::Ne=>"!s->zf", crate::ir::Cond::Be=>"(s->cf || s->zf)", crate::ir::Cond::A=>"(!s->cf && !s->zf)",
+                    crate::ir::Cond::S=>"s->sf", crate::ir::Cond::Ns=>"!s->sf", crate::ir::Cond::P=>"s->pf", crate::ir::Cond::Np=>"!s->pf",
+                    crate::ir::Cond::L=>"(s->sf != s->of)", crate::ir::Cond::Ge=>"(s->sf == s->of)", crate::ir::Cond::Le=>"(s->zf || (s->sf != s->of))", crate::ir::Cond::G=>"(!s->zf && (s->sf == s->of))",
+                };
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if ({c}) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
             IrOp::CmpAxImm16 { imm } => {
                 let _ = writeln!(out, "    {{ uint16_t a=ax; uint16_t b=0x{imm:04X}u; uint32_t r=(uint32_t)a-(uint32_t)b; uint16_t rr=(uint16_t)r; s->cf=(a < b); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); s->of=(uint8_t)((((a^b)&(a^rr))&0x8000u)!=0); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; }}");
             }
@@ -549,7 +560,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

@@ -80,6 +80,8 @@ pub enum Instr {
     Cld,
     Std,
     LeaReg16Ea { dst: X86Reg16, ea: Ea16 },
+    JccNear16 { cond: u8, disp: i16, target: u16 }, // 0F 80..8F
+
 
 
 
@@ -573,6 +575,20 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0xFD => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Std}),
         0xF8 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Clc}),
         0xF9 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Stc}),
+        0x0F => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 0F prefix".into()});}
+            let b1 = bytes[i+1];
+            match b1 {
+                0x80..=0x8F => {
+                    if i+4>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 0F Jcc near16".into()});}
+                    let disp = i16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+                    let next = offset.wrapping_add(4);
+                    let target = (next as i32 + disp as i32) as u16;
+                    Ok(DecodedInstr{offset,len:4,bytes:bytes[i..i+4].to_vec(),instr:Instr::JccNear16{cond:b1-0x80, disp, target}})
+                }
+                _ => Err(DecodeError{offset,byte:b0,reason:format!("unsupported 0F {:02X}", b1)}),
+            }
+        }
         0xCD => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated INT imm8".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::IntImm8{imm:bytes[i+1]}}) }
         0x9A => { if i+5>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated CALL far".into()});} let off=u16::from_le_bytes([bytes[i+1],bytes[i+2]]); let seg=u16::from_le_bytes([bytes[i+3],bytes[i+4]]); Ok(DecodedInstr{offset,len:5,bytes:bytes[i..i+5].to_vec(),instr:Instr::CallFar{off,seg}}) }
         0xCB => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::RetFar}),
