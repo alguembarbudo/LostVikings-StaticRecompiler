@@ -118,7 +118,8 @@ mod tests {
     #[test]
     fn follows_conditional_and_call_edges_and_stops_at_ret() {
         // 0100: JZ 0105; MOV AX,1; CALL 010A; RET; 010A: RET
-        let image = [0x74,0x03,0xB8,0x01,0x00,0xE8,0x02,0x00,0xC3,0x90,0xC3];
+        let mut image = vec![0u8; 0x10B];
+        image[0x100..].copy_from_slice(&[0x74,0x03,0xB8,0x01,0x00,0xE8,0x02,0x00,0xC3,0x90,0xC3]);
         let d = discover(&image, &[Root{offset:0x0100,provenance:"synthetic entry".into()}]);
         assert!(d.instructions.contains_key(&0x0100));
         assert!(d.instructions.contains_key(&0x0105));
