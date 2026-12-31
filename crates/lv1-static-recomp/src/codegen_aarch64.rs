@@ -133,25 +133,12 @@ fn emit_ret_near(out: &mut String) {
 }
 
 pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<String, CodegenError> {
-    for ins in &program.instrs {
-        if let IrOp::CallRel16 { target_offset, .. } = ins.op {
-            if !opts.allow_call_failfast_stub {
-                return Err(CodegenError {
-                    reason: format!(
-                        "unsupported CALL rel16 to 0x{target_offset:04X} at source 0x{:04X} (callee contract unresolved); enable only the explicit fail-fast harness stub to emit a blocked path",
-                        ins.source_offset
-                    ),
-                });
-            }
-        }
-    }
-
     let mut out = String::new();
     out.push_str("// AOT-generated AArch64 assembly; segmented real-mode guest ABI.\n");
-    out.push_str("// ABI: x0=GuestState*, x1=guest_mem, x2=guest_mem_len.\n");
+    out.push_str("// ABI: x0=GuestState*, x1=guest_mem(u8*), x2=guest_mem_len.\n");
     out.push_str("// Internal: x19=GuestState*, x20=guest_mem, x21=guest_mem_len, w22=AX.\n");
     out.push_str("// Data uses DS:offset; RET near uses SS:SP; physical bus wraps at 20 bits.\n");
-    out.push_str("// CALL rel16 remains blocked until its callee contract is resolved.\n");
+    out.push_str("// CALL rel16 emits stub (error code 1) when allow_call_failfast_stub is enabled.\n");
     let _ = writeln!(out, ".global {}", opts.function_name);
     let _ = writeln!(out, "{}:", opts.function_name);
     out.push_str("    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n");
@@ -200,8 +187,18 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 continue;
             }
             IrOp::CallRel16 { target_offset, return_offset } => {
+                // When allow_call_failfast_stub is false, we should fail fast because
+                // the callee contract is unresolved. This is intentional for testing/debugging.
+                if !opts.allow_call_failfast_stub {
+                    return Err(CodegenError {
+                        reason: format!(
+                            "unsupported CALL rel16 to 0x{target_offset:04X} at source 0x{:04X} (callee contract unresolved); enable only the explicit fail-fast harness stub to emit a blocked path",
+                            ins.source_offset
+                        ),
+                    });
+                }
                 // Explicit harness-only stub. It does not emulate or execute the callee.
-                let _ = writeln!(out, "    // BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X})");
+                let _ = writeln!(out, "    // BLOCKED CALL: unresolved call to 0x{target_offset:04X} (return 0x{return_offset:04X})");
                 emit_fail(&mut out, 1);
                 continue;
             }

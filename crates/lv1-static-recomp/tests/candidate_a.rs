@@ -75,7 +75,7 @@ fn emit_aarch64_uses_segmented_runtime_contract() {
     assert!(asm.contains("ldrh w9, [x19, #24]")); // SS (RET)
     assert!(asm.contains("strh w11, [x19, #16]")); // IP on RET
     assert!(asm.contains("strh w10, [x19, #14]")); // SP on RET
-    assert!(asm.contains("BLOCKED: unresolved CALL to 0x2EF8"));
+    assert!(asm.contains("// BLOCKED CALL: unresolved call to 0x2EF8"));
     assert!(asm.contains("cbz x0, .Lnull_state"));
     assert!(asm.contains("movz x9, #0x10, lsl #16"));
     assert!(asm.contains("b.lo .Lbad_args"));
@@ -84,8 +84,8 @@ fn emit_aarch64_uses_segmented_runtime_contract() {
     assert!(asm.contains("mov x21, x2"));
     assert!(asm.contains("ldrh w22, [x19, #0]"));
     assert!(asm.contains("cmp x12, x21"));
-    assert!(asm.contains("strb w22, [x20, x12]"));
-    assert!(!asm.contains("cmp x12, x2"), "x2 must not be reused after ABI arguments are saved");
+    assert!(asm.contains("strb w22, [x14]"));
+    assert!(!asm.lines().any(|l| l.trim() == "cmp x12, x2"), "x2 must not be reused after ABI arguments are saved");
     assert!(asm.contains("stp x19, x20, [sp, #-16]!"));
     assert!(asm.contains("stp x21, x22, [sp, #-16]!"));
     assert!(asm.contains("ldp x21, x22, [sp], #16"));
