@@ -576,6 +576,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
                 continue;
             }
+            IrOp::Nop => { /* no-op */ }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");

@@ -84,6 +84,10 @@ pub enum Instr {
     Std,
     LeaReg16Ea { dst: X86Reg16, ea: Ea16 },
     SegOverride { seg: u8, inner: Box<Instr> }, // 26=ES,2E=CS,36=SS,3E=DS
+    Nop,
+    IncReg16 { reg: X86Reg16 },
+    DecReg16 { reg: X86Reg16 },
+    JmpRel16 { disp: i16, target: u16 },
 
     JccNear16 { cond: u8, disp: i16, target: u16 }, // 0F 80..8F
     Movsb, Movsw, Stosb, Stosw, Lodsb, Lodsw, Scasb, Scasw,
@@ -440,6 +444,23 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let mut b = vec![b0];
             b.extend_from_slice(&inner.bytes);
             return Ok(DecodedInstr{offset, len: 1 + inner.len, bytes: b, instr: Instr::SegOverride{seg:b0, inner: Box::new(inner.instr)}});
+        }
+        0x90 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Nop}),
+        0x40..=0x47 => { let reg = reg16_from_code(b0-0x40).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?; Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::IncReg16{reg}}) }
+        0x48..=0x4F => { let reg = reg16_from_code(b0-0x48).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?; Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::DecReg16{reg}}) }
+        0x70..=0x7F => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated Jcc short".into()});}
+            let disp=bytes[i+1] as i8;
+            let next=offset.wrapping_add(2);
+            let target=(next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::JccNear16{cond:b0-0x70, disp: disp as i16, target}})
+        }
+        0xE9 => {
+            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated JMP rel16".into()});}
+            let disp=i16::from_le_bytes([bytes[i+1],bytes[i+2]]);
+            let next=offset.wrapping_add(3);
+            let target=(next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::JmpRel16{disp,target}})
         }
         0x06 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::PushSeg{seg:0}}),
         0x0E => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::PushSeg{seg:1}}),

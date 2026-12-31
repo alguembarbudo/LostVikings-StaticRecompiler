@@ -390,6 +390,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 emit_fail(&mut out, 2);
                 continue;
             }
+            IrOp::Nop => { /* no-op */ }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 if !opts.allow_call_failfast_stub {
                     return Err(CodegenError {

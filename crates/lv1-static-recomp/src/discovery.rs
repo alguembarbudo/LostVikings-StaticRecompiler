@@ -83,7 +83,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     match flow {
                         Instr::RetNear | Instr::RetFar | Instr::Iret | Instr::IntImm8{..} | Instr::Cld | Instr::Std => break,
                         Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
-                        Instr::JmpRel8{target,..} => {
+                        Instr::JmpRel8{target,..} | Instr::JmpRel16{target,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::Fallthrough});
                             if queued.insert(target) { queue.push_back(target); }
                             break;
@@ -137,10 +137,11 @@ mod tests {
 
     #[test]
     fn reports_decode_failure_without_scanning_past_it() {
-        let image = [0x90u8];
+        // 0x60 (PUSHA) is intentionally unsupported by this decoder
+        let image = [0x60u8];
         let d = discover(&image, &[Root{offset:0,provenance:"synthetic".into()}]);
         assert_eq!(d.failures.len(),1);
-        assert_eq!(d.failures[0].byte,0x90);
+        assert_eq!(d.failures[0].byte,0x60);
     }
 
     #[test]

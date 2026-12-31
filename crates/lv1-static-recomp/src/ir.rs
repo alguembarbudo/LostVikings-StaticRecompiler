@@ -106,6 +106,8 @@ pub enum IrOp {
     Jcc { cond: Cond, target_offset: u16, fallthrough_offset: u16 },
     StringOp { name: &'static str },
     SegOverride { seg: u8 },
+    Nop,
+
 
 
 
@@ -326,6 +328,10 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::RepMovsb => IrOp::StringOp { name: "REP MOVSB" },
             Instr::RepMovsw => IrOp::StringOp { name: "REP MOVSW" },
             Instr::SegOverride { seg, .. } => IrOp::SegOverride { seg:*seg },
+            Instr::Nop => IrOp::Nop,
+            Instr::IncReg16 { reg } => IrOp::IncReg16 { reg: map_reg(reg) },
+            Instr::DecReg16 { reg } => IrOp::DecReg16 { reg: map_reg(reg) },
+            Instr::JmpRel16 { target, .. } => IrOp::Jmp { target_offset: *target },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },
