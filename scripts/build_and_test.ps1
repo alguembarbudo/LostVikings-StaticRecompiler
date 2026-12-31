@@ -40,5 +40,8 @@ if ($env:LV1_EXE) {
     Write-Host "== MZ load map verify =="
     python scripts/verify_lv1_mz_load_map.py $env:LV1_EXE
     if ($LASTEXITCODE -ne 0) { throw "MZ load map verification failed" }
+    Write-Host "== CALL 0x2EF8 / port 0x201 contract verify =="
+    python scripts/verify_lv1_call_2ef8_port201.py $env:LV1_EXE
+    if ($LASTEXITCODE -ne 0) { throw "CALL 0x2EF8 port 0x201 contract verification failed" }
 }
 
