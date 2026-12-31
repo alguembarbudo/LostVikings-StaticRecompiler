@@ -36,7 +36,6 @@ pub struct Discovery {
     pub edges: Vec<Edge>,
     pub failures: Vec<DecodeFailure>,
     pub overlaps: Vec<Overlap>,
-    pub unresolved_indirect: Vec<u16>,
 }
 
 fn end(ins: &decoder::DecodedInstr) -> u32 {
