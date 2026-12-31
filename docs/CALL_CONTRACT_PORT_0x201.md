@@ -45,7 +45,8 @@ To implement this without fake semantics, the runtime/IR boundary needs an expli
    - Deterministic timer source for axis discharge (tick/cycle counter). The routine is timing-sensitive (`LOOPE` loops depend on how many reads see bits still set).
 
 3. **CPU flag/state for this routine:**
-   - `IF` (interrupt flag) must exist in guest CPU state. `CLI` clears it; `STI` sets it. All four `0x79FB` returns execute `STI` (including timeout), so post-call `IF==1` on all exits through this routine.
+   - `IF` (interrupt flag) must exist in guest CPU state. `CLI` at `0x7A02` clears `IF` (so the precondition before each `STI` in this routine is `IF==0`).
+   - All four `0x79FB` exits execute `STI;RET` (`0x7A30/31`, `0x7A37/38`, `0x7A3F/40`, `0x7A42/43`), so `IF==1` after the routine. But `STI` sets `IF=1` and **defers recognition of external maskable interrupts until after the next instruction completes**. Because the next instruction is always `RET`, the `RET` completes before a pending maskable IRQ can be delivered; delivery may occur at the return boundary, before the caller's next instruction. This is not a general block on non-maskable interrupts or faults/exceptions.
    - `STC` sets CF on the timeout path (`0x7A41..0x7A43`) before `STI;RET`.
    - `LOOPE` / `JCXZ` semantics as already in x86 model; no new opcode beyond I/O/IF flags.
 
