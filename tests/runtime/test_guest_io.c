@@ -70,6 +70,17 @@ static void test_event_mismatch_does_not_consume_sample(void) {
     assert(value == 0xCC && io.read_index == 0 && io.event_log_count == 0);
 }
 
+static void test_output_value_mismatch_is_rejected(void) {
+    static const GuestIoEvent expected[] = {
+        {GUEST_IO_GAMEPORT_201, 0xFF, GUEST_IO_EVENT_OUT}
+    };
+    GuestIoEvent log[1];
+    GuestIoState io;
+    assert(guest_io_init_scripted(&io, NULL, 0, expected, 1, 1, log, 1) == GUEST_IO_OK);
+    assert(guest_io_out8(&io, GUEST_IO_GAMEPORT_201, 0x00) == GUEST_IO_ERR_EVENT_MISMATCH);
+    assert(io.output_count == 0 && io.expected_event_index == 0 && io.event_log_count == 0);
+}
+
 static void test_unexpected_output_and_log_overflow(void) {
     static const uint8_t samples[] = {0x11, 0x22};
     GuestIoEvent one_slot[1];
@@ -128,6 +139,7 @@ int main(void) {
     test_unsupported_port_is_fail_closed();
     test_read_exhaustion_is_fail_closed();
     test_event_mismatch_does_not_consume_sample();
+    test_output_value_mismatch_is_rejected();
     test_unexpected_output_and_log_overflow();
     test_incomplete_script();
     test_cli_sti_interrupt_shadow();
