@@ -48,7 +48,7 @@ fn end(ins: &decoder::DecodedInstr) -> u32 {
 pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
     let mut result = Discovery {
         roots: roots.to_vec(), instructions: BTreeMap::new(), edges: Vec::new(),
-        failures: Vec::new(), overlaps: Vec::new(), unresolved_indirect: Vec::new(),
+        failures: Vec::new(), overlaps: Vec::new(),
     };
     let mut queue: VecDeque<u16> = roots.iter().map(|r| r.offset).collect();
     let mut queued: BTreeSet<u16> = queue.iter().copied().collect();
@@ -130,10 +130,12 @@ mod tests {
 
     #[test]
     fn reports_decode_failure_without_scanning_past_it() {
-        let image = [0x90u8];
+        // B8 is a recognized opcode, but this buffer truncates its 16-bit immediate.
+        let image = [0xB8u8];
         let d = discover(&image, &[Root{offset:0,provenance:"synthetic".into()}]);
         assert_eq!(d.failures.len(),1);
-        assert_eq!(d.failures[0].byte,0x90);
+        assert_eq!(d.failures[0].byte,0xB8);
+        assert!(d.failures[0].reason.contains("truncated MOV"));
     }
 
     #[test]
