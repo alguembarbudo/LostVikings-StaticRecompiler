@@ -216,6 +216,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::TestEa16Imm16{..} | IrOp::TestEa8Imm8{..} | IrOp::NotEa16{..} | IrOp::NotEa8{..} => { panic!("test/not ea not supported in this tiny evaluator"); }
             IrOp::IncReg16{..} | IrOp::DecReg16{..} | IrOp::IncReg8{..} | IrOp::DecReg8{..} | IrOp::IncEa16{..} | IrOp::DecEa16{..} | IrOp::IncEa8{..} | IrOp::DecEa8{..} | IrOp::PushEa16{..} => { panic!("inc/dec/pushea not supported in this tiny evaluator"); }
             IrOp::AluReg16Reg16{..} | IrOp::AluEa16Reg16{..} | IrOp::AluReg16Ea16{..} | IrOp::AluAxImm16{..} => { panic!("alu rm16 not supported in this tiny evaluator"); }
+            IrOp::AluReg8Reg8{..} | IrOp::AluEa8Reg8{..} | IrOp::AluReg8Ea8{..} | IrOp::AluAlImm8{..} => { panic!("alu rm8 not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");

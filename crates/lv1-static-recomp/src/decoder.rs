@@ -72,6 +72,8 @@ pub enum Instr {
     AluRm8Reg8 { op: u8, rm: Rm8, reg: X86Reg8 },
     AluReg8Rm8 { op: u8, dst: X86Reg8, rm: Rm8 },
     AluAxImm16 { op: u8, imm: u16 },
+    AluAlImm8 { op: u8, imm: u8 },
+
 
 
 
@@ -272,6 +274,26 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let imm=u16::from_le_bytes([bytes[i+1],bytes[i+2]]);
             let op = match b0 { 0x05=>0,0x0D=>1,0x25=>4,0x2D=>5,0x35=>6,_=>0 };
             Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::AluAxImm16{op,imm}})
+        }
+        0x00|0x08|0x20|0x28|0x30|0x38 => { // ALU r/m8,r8
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated ALU r/m8,r8".into()});}
+            let modrm=bytes[i+1]; let reg=reg8_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let (rm,len)=decode_rm8(bytes,i,modrm)?;
+            let op = match b0 { 0x00=>0,0x08=>1,0x20=>4,0x28=>5,0x30=>6,0x38=>7,_=>0 };
+            Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr:Instr::AluRm8Reg8{op,rm,reg}})
+        }
+        0x02|0x0A|0x22|0x2A|0x32|0x3A => { // ALU r8,r/m8
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated ALU r8,r/m8".into()});}
+            let modrm=bytes[i+1]; let dst=reg8_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let (rm,len)=decode_rm8(bytes,i,modrm)?;
+            let op = match b0 { 0x02=>0,0x0A=>1,0x22=>4,0x2A=>5,0x32=>6,0x3A=>7,_=>0 };
+            Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr:Instr::AluReg8Rm8{op,dst,rm}})
+        }
+        0x04|0x0C|0x2C|0x34 => { // ALU AL,imm8
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated ALU AL,imm8".into()});}
+            let imm=bytes[i+1]; let op = match b0 { 0x04=>0,0x0C=>1,0x2C=>5,0x34=>6,_=>0 };
+            // preserve legacy for 0x24? 0x24 is AND AL,imm8 handled earlier; not here.
+            Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::AluAlImm8{op,imm}})
         }
         0xC6 => {
             if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated C6".into()}); }

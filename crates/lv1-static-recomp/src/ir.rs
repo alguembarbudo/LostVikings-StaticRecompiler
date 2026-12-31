@@ -85,6 +85,11 @@ pub enum IrOp {
     AluEa16Reg16 { op: u8, ea: Ea, src: Reg16 },
     AluReg16Ea16 { op: u8, dst: Reg16, ea: Ea },
     AluAxImm16 { op: u8, imm: u16 },
+    AluReg8Reg8 { op: u8, dst: Reg8, src: Reg8 },
+    AluEa8Reg8 { op: u8, ea: Ea, src: Reg8 },
+    AluReg8Ea8 { op: u8, dst: Reg8, ea: Ea },
+    AluAlImm8 { op: u8, imm: u8 },
+
 
 
 
@@ -266,8 +271,15 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
                 }
                 crate::decoder::Rm16::Mem(ea) => IrOp::AluReg16Ea16 { op:*op, dst: map_reg(dst), ea: map_ea(ea) },
             },
-            Instr::AluRm8Reg8 { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r/m8,r8 not supported yet".into()}); }
-            Instr::AluReg8Rm8 { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r8,r/m8 not supported yet".into()}); }
+            Instr::AluRm8Reg8 { op, rm, reg } => match rm {
+                crate::decoder::Rm8::Reg(dst) => IrOp::AluReg8Reg8 { op:*op, dst: map_reg8(dst), src: map_reg8(reg) },
+                crate::decoder::Rm8::Mem(ea) => IrOp::AluEa8Reg8 { op:*op, ea: map_ea(ea), src: map_reg8(reg) },
+            },
+            Instr::AluReg8Rm8 { op, dst, rm } => match rm {
+                crate::decoder::Rm8::Reg(src) => IrOp::AluReg8Reg8 { op:*op, dst: map_reg8(dst), src: map_reg8(src) },
+                crate::decoder::Rm8::Mem(ea) => IrOp::AluReg8Ea8 { op:*op, dst: map_reg8(dst), ea: map_ea(ea) },
+            },
+            Instr::AluAlImm8 { op, imm } => IrOp::AluAlImm8 { op:*op, imm:*imm },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },
