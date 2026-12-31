@@ -10,7 +10,9 @@ Status: **static audit only; callee contract remains unresolved for AOT executio
 - Callee range: load `0x2EF8..0x2F81` inclusive (138 bytes), ending in `C3` (`RET near`) at load `0x2F81` (file `0x03181`).
 - Boundary evidence: the preceding byte at load `0x2EF7` is `C3` (end of the previous routine); the next routine starts at load `0x2F82` (`3D FF FF ...`), which also has an independent `CALL` xref from load `0x3E7B`.
 - Inbound xref scan (naive `E8` rel16 scan over the load module) found exactly one caller of `0x2EF8`: the `CALL` at `0x235D` (Candidate A).
-- The callee contains one nested near call at `0x2F37` (`E8 C1 4A` -> `0x79FB`, file `0x7BFB`), whose routine spans `0x79FB..0x7A43` and contains four `RET`s (`0x7A31`, `0x7A38`, `0x7A40`, `0x7A43`). Its next routine starts at `0x7A44` (`BA 03 00 ...`). Another caller of `0x79FB` exists at `0x2A5E`.
+- The callee contains one nested near call at `0x2F37` (`E8 C1 4A` -> `0x79FB`, file `0x7BFB`), whose routine spans `0x79FB..0x7A43` and contains four `RET`s (`0x7A31`, `0x7A38`, `0x7A40`, `0x7A43`). Another caller of `0x79FB` exists at `0x2A5E`.
+- Addendum (2026-12-31, Task 2): the bytes at `0x7A44` (`BA 03 00 F7 F2 ...`) are **not** proven to be the next routine. They form an unreferenced code-like/data island (`0x7A44..0x7A5B`) with no external branch/far-pointer xref, an always-faulting `DIV DX` (`F7 F2`) prologue, and an ascending word table from `0x7A5C`; see `docs/CALL_CONTRACT_PORT_0x201.md` §7 and the machine-checked golden `tests/golden/lv1_call_2ef8_port201.json` (`unreferenced_island_7A44`).
+- Addendum (2026-12-31): the full machine-verified contract, global lifecycle (`0x86D2..0x86DE`, `0x03CC`, `0xA39E`, `0xA3A2`), init/calibration context (`0x2A55`, `0x79A8`), the keyboard ISR at `0x6440` (producer of `0x86DE`), and the minimum device/IF/timing model are documented in `docs/CALL_CONTRACT_PORT_0x201.md`; verify with `scripts/verify_lv1_call_2ef8_port201.py <exe>`.
 
 ## Linear disassembly of callee `0x2EF8..0x2F81`
 

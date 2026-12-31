@@ -1,13 +1,7 @@
 {
   "schema": 1,
   "binary_sha256": "7EB81EC3C39BD96145671EC8616D48FBBC27C779485B61936DB38F962F79B21B",
-  "callsite": {
-    "load_offset": "0x235D",
-    "bytes": "E8980B",
-    "text": "call 0x2EF8",
-    "return_ip": "0x2360",
-    "target": "0x2EF8"
-  },
+  "callsite": {"load_offset": "0x235D", "bytes": "E8980B", "text": "call 0x2EF8", "return_ip": "0x2360", "target": "0x2EF8"},
   "routines": [
     {
       "name": "sub_2EF8",
@@ -15,44 +9,44 @@
       "end_inclusive": "0x2F81",
       "end_exclusive": "0x2F82",
       "instructions": [
-        {"addr":"0x2EF8","bytes":"C706DC860000","text":"mov    WORD PTR ds:0x86dc,0x0"},
-        {"addr":"0x2EFE","bytes":"F706DA86FFFF","text":"test   WORD PTR ds:0x86da,0xffff"},
-        {"addr":"0x2F04","bytes":"7464","text":"je     0x2f6a"},
-        {"addr":"0x2F06","bytes":"BA0102","text":"mov    dx,0x201"},
-        {"addr":"0x2F09","bytes":"EC","text":"in     al,dx"},
-        {"addr":"0x2F0A","bytes":"F7D0","text":"not    ax"},
-        {"addr":"0x2F0C","bytes":"A91000","text":"test   ax,0x10"},
-        {"addr":"0x2F0F","bytes":"7406","text":"je     0x2f17"},
-        {"addr":"0x2F11","bytes":"810EDC860080","text":"or     WORD PTR ds:0x86dc,0x8000"},
-        {"addr":"0x2F17","bytes":"A92000","text":"test   ax,0x20"},
-        {"addr":"0x2F1A","bytes":"7406","text":"je     0x2f22"},
-        {"addr":"0x2F1C","bytes":"810EDC860040","text":"or     WORD PTR ds:0x86dc,0x4000"},
-        {"addr":"0x2F22","bytes":"A94000","text":"test   ax,0x40"},
-        {"addr":"0x2F25","bytes":"7405","text":"je     0x2f2c"},
-        {"addr":"0x2F27","bytes":"830EDC8640","text":"or     WORD PTR ds:0x86dc,0x40"},
-        {"addr":"0x2F2C","bytes":"A98000","text":"test   ax,0x80"},
-        {"addr":"0x2F2F","bytes":"7406","text":"je     0x2f37"},
-        {"addr":"0x2F31","bytes":"810EDC868000","text":"or     WORD PTR ds:0x86dc,0x80"},
-        {"addr":"0x2F37","bytes":"E8C14A","text":"call   0x79fb"},
-        {"addr":"0x2F3A","bytes":"3B06D286","text":"cmp    ax,WORD PTR ds:0x86d2"},
-        {"addr":"0x2F3E","bytes":"7F06","text":"jg     0x2f46"},
-        {"addr":"0x2F40","bytes":"810EDC860001","text":"or     WORD PTR ds:0x86dc,0x100"},
-        {"addr":"0x2F46","bytes":"3B06D486","text":"cmp    ax,WORD PTR ds:0x86d4"},
-        {"addr":"0x2F4A","bytes":"7C06","text":"jl     0x2f52"},
-        {"addr":"0x2F4C","bytes":"810EDC860002","text":"or     WORD PTR ds:0x86dc,0x200"},
-        {"addr":"0x2F52","bytes":"3B1ED686","text":"cmp    bx,WORD PTR ds:0x86d6"},
-        {"addr":"0x2F56","bytes":"7F06","text":"jg     0x2f5e"},
-        {"addr":"0x2F58","bytes":"810EDC860004","text":"or     WORD PTR ds:0x86dc,0x400"},
-        {"addr":"0x2F5E","bytes":"3B1ED886","text":"cmp    bx,WORD PTR ds:0x86d8"},
-        {"addr":"0x2F62","bytes":"7C06","text":"jl     0x2f6a"},
-        {"addr":"0x2F64","bytes":"810EDC860008","text":"or     WORD PTR ds:0x86dc,0x800"},
-        {"addr":"0x2F6A","bytes":"813ECC030080","text":"cmp    WORD PTR ds:0x3cc,0x8000"},
-        {"addr":"0x2F70","bytes":"7401","text":"je     0x2f73"},
-        {"addr":"0x2F72","bytes":"C3","text":"ret"},
-        {"addr":"0x2F73","bytes":"F706DC86FFFF","text":"test   WORD PTR ds:0x86dc,0xffff"},
-        {"addr":"0x2F79","bytes":"7406","text":"je     0x2f81"},
-        {"addr":"0x2F7B","bytes":"C706DC86FFFF","text":"mov    WORD PTR ds:0x86dc,0xffff"},
-        {"addr":"0x2F81","bytes":"C3","text":"ret"}
+        {"addr": "0x2EF8", "bytes": "C706DC860000", "text": "mov    WORD PTR ds:0x86dc,0x0"},
+        {"addr": "0x2EFE", "bytes": "F706DA86FFFF", "text": "test   WORD PTR ds:0x86da,0xffff"},
+        {"addr": "0x2F04", "bytes": "7464", "text": "je     0x2f6a"},
+        {"addr": "0x2F06", "bytes": "BA0102", "text": "mov    dx,0x201"},
+        {"addr": "0x2F09", "bytes": "EC", "text": "in     al,dx"},
+        {"addr": "0x2F0A", "bytes": "F7D0", "text": "not    ax"},
+        {"addr": "0x2F0C", "bytes": "A91000", "text": "test   ax,0x10"},
+        {"addr": "0x2F0F", "bytes": "7406", "text": "je     0x2f17"},
+        {"addr": "0x2F11", "bytes": "810EDC860080", "text": "or     WORD PTR ds:0x86dc,0x8000"},
+        {"addr": "0x2F17", "bytes": "A92000", "text": "test   ax,0x20"},
+        {"addr": "0x2F1A", "bytes": "7406", "text": "je     0x2f22"},
+        {"addr": "0x2F1C", "bytes": "810EDC860040", "text": "or     WORD PTR ds:0x86dc,0x4000"},
+        {"addr": "0x2F22", "bytes": "A94000", "text": "test   ax,0x40"},
+        {"addr": "0x2F25", "bytes": "7405", "text": "je     0x2f2c"},
+        {"addr": "0x2F27", "bytes": "830EDC8640", "text": "or     WORD PTR ds:0x86dc,0x40"},
+        {"addr": "0x2F2C", "bytes": "A98000", "text": "test   ax,0x80"},
+        {"addr": "0x2F2F", "bytes": "7406", "text": "je     0x2f37"},
+        {"addr": "0x2F31", "bytes": "810EDC868000", "text": "or     WORD PTR ds:0x86dc,0x80"},
+        {"addr": "0x2F37", "bytes": "E8C14A", "text": "call   0x79fb"},
+        {"addr": "0x2F3A", "bytes": "3B06D286", "text": "cmp    ax,WORD PTR ds:0x86d2"},
+        {"addr": "0x2F3E", "bytes": "7F06", "text": "jg     0x2f46"},
+        {"addr": "0x2F40", "bytes": "810EDC860001", "text": "or     WORD PTR ds:0x86dc,0x100"},
+        {"addr": "0x2F46", "bytes": "3B06D486", "text": "cmp    ax,WORD PTR ds:0x86d4"},
+        {"addr": "0x2F4A", "bytes": "7C06", "text": "jl     0x2f52"},
+        {"addr": "0x2F4C", "bytes": "810EDC860002", "text": "or     WORD PTR ds:0x86dc,0x200"},
+        {"addr": "0x2F52", "bytes": "3B1ED686", "text": "cmp    bx,WORD PTR ds:0x86d6"},
+        {"addr": "0x2F56", "bytes": "7F06", "text": "jg     0x2f5e"},
+        {"addr": "0x2F58", "bytes": "810EDC860004", "text": "or     WORD PTR ds:0x86dc,0x400"},
+        {"addr": "0x2F5E", "bytes": "3B1ED886", "text": "cmp    bx,WORD PTR ds:0x86d8"},
+        {"addr": "0x2F62", "bytes": "7C06", "text": "jl     0x2f6a"},
+        {"addr": "0x2F64", "bytes": "810EDC860008", "text": "or     WORD PTR ds:0x86dc,0x800"},
+        {"addr": "0x2F6A", "bytes": "813ECC030080", "text": "cmp    WORD PTR ds:0x3cc,0x8000"},
+        {"addr": "0x2F70", "bytes": "7401", "text": "je     0x2f73"},
+        {"addr": "0x2F72", "bytes": "C3", "text": "ret"},
+        {"addr": "0x2F73", "bytes": "F706DC86FFFF", "text": "test   WORD PTR ds:0x86dc,0xffff"},
+        {"addr": "0x2F79", "bytes": "7406", "text": "je     0x2f81"},
+        {"addr": "0x2F7B", "bytes": "C706DC86FFFF", "text": "mov    WORD PTR ds:0x86dc,0xffff"},
+        {"addr": "0x2F81", "bytes": "C3", "text": "ret"}
       ]
     },
     {
@@ -61,44 +55,44 @@
       "end_inclusive": "0x7A43",
       "end_exclusive": "0x7A44",
       "instructions": [
-        {"addr":"0x79FB","bytes":"8B0E9EA3","text":"mov    cx,WORD PTR ds:0xa39e"},
-        {"addr":"0x79FF","bytes":"BA0102","text":"mov    dx,0x201"},
-        {"addr":"0x7A02","bytes":"FA","text":"cli"},
-        {"addr":"0x7A03","bytes":"EE","text":"out    dx,al"},
-        {"addr":"0x7A04","bytes":"EC","text":"in     al,dx"},
-        {"addr":"0x7A05","bytes":"EC","text":"in     al,dx"},
-        {"addr":"0x7A06","bytes":"F6D0","text":"not    al"},
-        {"addr":"0x7A08","bytes":"A803","text":"test   al,0x3"},
-        {"addr":"0x7A0A","bytes":"E1F9","text":"loope  0x7a05"},
-        {"addr":"0x7A0C","bytes":"E333","text":"jcxz   0x7a41"},
-        {"addr":"0x7A0E","bytes":"890EA2A3","text":"mov    WORD PTR ds:0xa3a2,cx"},
-        {"addr":"0x7A12","bytes":"2403","text":"and    al,0x3"},
-        {"addr":"0x7A14","bytes":"8AE0","text":"mov    ah,al"},
-        {"addr":"0x7A16","bytes":"80F403","text":"xor    ah,0x3"},
-        {"addr":"0x7A19","bytes":"EC","text":"in     al,dx"},
-        {"addr":"0x7A1A","bytes":"F6D0","text":"not    al"},
-        {"addr":"0x7A1C","bytes":"84C4","text":"test   ah,al"},
-        {"addr":"0x7A1E","bytes":"E1F9","text":"loope  0x7a19"},
-        {"addr":"0x7A20","bytes":"F8","text":"clc"},
-        {"addr":"0x7A21","bytes":"F6C4FF","text":"test   ah,0xff"},
-        {"addr":"0x7A24","bytes":"740C","text":"je     0x7a32"},
-        {"addr":"0x7A26","bytes":"F6C401","text":"test   ah,0x1"},
-        {"addr":"0x7A29","bytes":"750E","text":"jne    0x7a39"},
-        {"addr":"0x7A2B","bytes":"A1A2A3","text":"mov    ax,ds:0xa3a2"},
-        {"addr":"0x7A2E","bytes":"8BD9","text":"mov    bx,cx"},
-        {"addr":"0x7A30","bytes":"FB","text":"sti"},
-        {"addr":"0x7A31","bytes":"C3","text":"ret"},
-        {"addr":"0x7A32","bytes":"A1A2A3","text":"mov    ax,ds:0xa3a2"},
-        {"addr":"0x7A35","bytes":"8BD8","text":"mov    bx,ax"},
-        {"addr":"0x7A37","bytes":"FB","text":"sti"},
-        {"addr":"0x7A38","bytes":"C3","text":"ret"},
-        {"addr":"0x7A39","bytes":"8B1EA2A3","text":"mov    bx,WORD PTR ds:0xa3a2"},
-        {"addr":"0x7A3D","bytes":"8BC1","text":"mov    ax,cx"},
-        {"addr":"0x7A3F","bytes":"FB","text":"sti"},
-        {"addr":"0x7A40","bytes":"C3","text":"ret"},
-        {"addr":"0x7A41","bytes":"F9","text":"stc"},
-        {"addr":"0x7A42","bytes":"FB","text":"sti"},
-        {"addr":"0x7A43","bytes":"C3","text":"ret"}
+        {"addr": "0x79FB", "bytes": "8B0E9EA3", "text": "mov    cx,WORD PTR ds:0xa39e"},
+        {"addr": "0x79FF", "bytes": "BA0102", "text": "mov    dx,0x201"},
+        {"addr": "0x7A02", "bytes": "FA", "text": "cli"},
+        {"addr": "0x7A03", "bytes": "EE", "text": "out    dx,al"},
+        {"addr": "0x7A04", "bytes": "EC", "text": "in     al,dx"},
+        {"addr": "0x7A05", "bytes": "EC", "text": "in     al,dx"},
+        {"addr": "0x7A06", "bytes": "F6D0", "text": "not    al"},
+        {"addr": "0x7A08", "bytes": "A803", "text": "test   al,0x3"},
+        {"addr": "0x7A0A", "bytes": "E1F9", "text": "loope  0x7a05"},
+        {"addr": "0x7A0C", "bytes": "E333", "text": "jcxz   0x7a41"},
+        {"addr": "0x7A0E", "bytes": "890EA2A3", "text": "mov    WORD PTR ds:0xa3a2,cx"},
+        {"addr": "0x7A12", "bytes": "2403", "text": "and    al,0x3"},
+        {"addr": "0x7A14", "bytes": "8AE0", "text": "mov    ah,al"},
+        {"addr": "0x7A16", "bytes": "80F403", "text": "xor    ah,0x3"},
+        {"addr": "0x7A19", "bytes": "EC", "text": "in     al,dx"},
+        {"addr": "0x7A1A", "bytes": "F6D0", "text": "not    al"},
+        {"addr": "0x7A1C", "bytes": "84C4", "text": "test   ah,al"},
+        {"addr": "0x7A1E", "bytes": "E1F9", "text": "loope  0x7a19"},
+        {"addr": "0x7A20", "bytes": "F8", "text": "clc"},
+        {"addr": "0x7A21", "bytes": "F6C4FF", "text": "test   ah,0xff"},
+        {"addr": "0x7A24", "bytes": "740C", "text": "je     0x7a32"},
+        {"addr": "0x7A26", "bytes": "F6C401", "text": "test   ah,0x1"},
+        {"addr": "0x7A29", "bytes": "750E", "text": "jne    0x7a39"},
+        {"addr": "0x7A2B", "bytes": "A1A2A3", "text": "mov    ax,ds:0xa3a2"},
+        {"addr": "0x7A2E", "bytes": "8BD9", "text": "mov    bx,cx"},
+        {"addr": "0x7A30", "bytes": "FB", "text": "sti"},
+        {"addr": "0x7A31", "bytes": "C3", "text": "ret"},
+        {"addr": "0x7A32", "bytes": "A1A2A3", "text": "mov    ax,ds:0xa3a2"},
+        {"addr": "0x7A35", "bytes": "8BD8", "text": "mov    bx,ax"},
+        {"addr": "0x7A37", "bytes": "FB", "text": "sti"},
+        {"addr": "0x7A38", "bytes": "C3", "text": "ret"},
+        {"addr": "0x7A39", "bytes": "8B1EA2A3", "text": "mov    bx,WORD PTR ds:0xa3a2"},
+        {"addr": "0x7A3D", "bytes": "8BC1", "text": "mov    ax,cx"},
+        {"addr": "0x7A3F", "bytes": "FB", "text": "sti"},
+        {"addr": "0x7A40", "bytes": "C3", "text": "ret"},
+        {"addr": "0x7A41", "bytes": "F9", "text": "stc"},
+        {"addr": "0x7A42", "bytes": "FB", "text": "sti"},
+        {"addr": "0x7A43", "bytes": "C3", "text": "ret"}
       ]
     }
   ],
@@ -117,10 +111,7 @@
       "all_79fb_return_paths_end_with_sti_ret": true,
       "timeout_path_stc_then_sti_ret": "0x7A41..0x7A43"
     },
-    "nested_call": {
-      "from": "0x2F37",
-      "target": "0x79FB"
-    },
+    "nested_call": {"from": "0x2F37", "target": "0x79FB"},
     "global_accesses": {
       "sub_2EF8": {
         "reads": ["0x86DA", "0x86D2", "0x86D4", "0x86D6", "0x86D8", "0x03CC", "0x86DC"],
@@ -130,6 +121,258 @@
         "reads": ["0xA39E", "0xA3A2"],
         "writes": ["0xA3A2"]
       }
+    },
+    "control_flow": {
+      "sub_2EF8": {
+        "ret_offsets": ["0x2F72", "0x2F81"],
+        "near_call_offsets": ["0x2F37"],
+        "push_offsets": [],
+        "pop_offsets": [],
+        "conditional_jump_offsets": ["0x2F04", "0x2F0F", "0x2F1A", "0x2F25", "0x2F2F", "0x2F3E", "0x2F4A", "0x2F56", "0x2F62", "0x2F70", "0x2F79"]
+      },
+      "sub_79FB": {
+        "ret_offsets": ["0x7A31", "0x7A38", "0x7A40", "0x7A43"],
+        "near_call_offsets": [],
+        "push_offsets": [],
+        "pop_offsets": [],
+        "conditional_jump_offsets": ["0x7A0A", "0x7A0C", "0x7A1E", "0x7A24", "0x7A29"],
+        "loops": [
+          {"addr": "0x7A0A", "bytes": "E1F9", "mnemonic": "LOOPE", "rel8": -7, "target": "0x7A05"},
+          {"addr": "0x7A1E", "bytes": "E1F9", "mnemonic": "LOOPE", "rel8": -7, "target": "0x7A19"}
+        ],
+        "jcxz": [
+          {"addr": "0x7A0C", "bytes": "E333", "mnemonic": "JCXZ", "rel8": 51, "target": "0x7A41"}
+        ]
+      }
+    },
+    "stack": {
+      "sub_2EF8": {"stack_arguments_read": 0, "near_calls": 1, "near_rets": 2, "push": 0, "pop": 0, "net_stack_effect_bytes": 0},
+      "sub_79FB": {"stack_arguments_read": 0, "near_calls": 0, "near_rets": 4, "push": 0, "pop": 0, "net_stack_effect_bytes": 0}
+    }
+  },
+  "boundaries": {
+    "sub_2EF8": {"start": "0x2EF8", "end_inclusive": "0x2F81", "end_exclusive": "0x2F82", "byte_length": 138, "prev_addr": "0x2EF7", "prev_byte": "C3", "next_addr": "0x2F82", "next_bytes": "3DFFFF"},
+    "sub_79FB": {"start": "0x79FB", "end_inclusive": "0x7A43", "end_exclusive": "0x7A44", "byte_length": 73, "prev_addr": "0x79FA", "prev_byte": "C3", "next_addr": "0x7A44", "next_bytes": "BA0300"}
+  },
+  "xref_scan": {
+    "method": "Whole load-module naive byte scan for E8 rel16 (target = site + 3 + signed rel16 mod 65536). These are byte-pattern candidate xrefs; every listed site is additionally confirmed at a real instruction boundary by the byte-pinned instruction lists / objdump cross-check.",
+    "callers": {
+      "0x2EF8": ["0x235D"],
+      "0x79FB": ["0x2A5E", "0x2F37"],
+      "0x79A8": ["0x2A55"]
+    },
+    "module_wide_mov_dx_0x201_sites": ["0x2F06", "0x79AE", "0x79FF"]
+  },
+  "caller_context": {
+    "candidate_a_range": "0x2352..0x237E",
+    "full_decode_golden": "tests/golden/candidate_a_decode.json",
+    "sites": [
+      {"addr": "0x2355", "bytes": "F706DA86FFFF", "kind": "read", "global": "0x86DA", "note": "Gate: CALL at 0x235D executes only when [0x86DA] != 0 (ZF=0)."},
+      {"addr": "0x235D", "bytes": "E8980B", "kind": "call", "target": "0x2EF8", "return_ip": "0x2360"},
+      {"addr": "0x2360", "bytes": "A1DC86", "kind": "read", "global": "0x86DC", "note": "Joystick status word produced by 0x2EF8."},
+      {"addr": "0x2363", "bytes": "0B06DE86", "kind": "read", "global": "0x86DE", "note": "OR keyboard/input mask into AX before storing 0x03B6."}
+    ]
+  },
+  "init_context": {
+    "range": "0x2A55..0x2A83",
+    "note": "One-time joystick calibration/probe: calibrates the timing budget (0x79A8), probes axes (0x79FB), derives +/- thresholds and only then sets [0x86DA]=1.",
+    "sites": [
+      {"addr": "0x2A55", "bytes": "E8504F", "kind": "call", "target": "0x79A8", "note": "PIT-assisted calibration; returns budget in AX."},
+      {"addr": "0x2A58", "bytes": "C706DA860000", "kind": "write", "global": "0x86DA", "value": "0x0000"},
+      {"addr": "0x2A5E", "bytes": "E89A4F", "kind": "call", "target": "0x79FB", "note": "Axis probe; CF=1 on timeout."},
+      {"addr": "0x2A61", "bytes": "7220", "kind": "jcc", "target": "0x2A83", "note": "JB: skip thresholds/presence on timeout."},
+      {"addr": "0x2A63", "bytes": "2D1900", "kind": "alu", "note": "SUB AX,0x0019"},
+      {"addr": "0x2A66", "bytes": "A3D286", "kind": "write", "global": "0x86D2"},
+      {"addr": "0x2A69", "bytes": "053200", "kind": "alu", "note": "ADD AX,0x0032"},
+      {"addr": "0x2A6C", "bytes": "A3D486", "kind": "write", "global": "0x86D4"},
+      {"addr": "0x2A6F", "bytes": "83EB19", "kind": "alu", "note": "SUB BX,0x19"},
+      {"addr": "0x2A72", "bytes": "891ED686", "kind": "write", "global": "0x86D6"},
+      {"addr": "0x2A76", "bytes": "83C332", "kind": "alu", "note": "ADD BX,0x32"},
+      {"addr": "0x2A79", "bytes": "891ED886", "kind": "write", "global": "0x86D8"},
+      {"addr": "0x2A7D", "bytes": "C706DA860100", "kind": "write", "global": "0x86DA", "value": "0x0001"},
+      {"addr": "0x2A83", "bytes": "C3", "kind": "ret"}
+    ]
+  },
+  "global_family": {
+    "required_addresses": ["0x86D2", "0x86D4", "0x86D6", "0x86D8", "0x86DA", "0x86DC", "0x86DE", "0x03CC", "0xA39E", "0xA3A2"],
+    "addresses": {
+      "0x86D2": {
+        "role": "Axis-X lower threshold (measured AX-0x19): written by init 0x2A66, read by CMP at 0x2F3A.",
+        "sites": [
+          {"addr": "0x2A66", "bytes": "A3D286", "access": "W", "context": "init_calibration_2A55"},
+          {"addr": "0x2F3A", "bytes": "3B06D286", "access": "R", "context": "sub_2EF8"}
+        ]
+      },
+      "0x86D4": {
+        "role": "Axis-X upper threshold (measured AX+0x32): written 0x2A6C, read by CMP at 0x2F46.",
+        "sites": [
+          {"addr": "0x2A6C", "bytes": "A3D486", "access": "W", "context": "init_calibration_2A55"},
+          {"addr": "0x2F46", "bytes": "3B06D486", "access": "R", "context": "sub_2EF8"}
+        ]
+      },
+      "0x86D6": {
+        "role": "Axis-Y lower threshold (measured BX-0x19): written 0x2A72, read by CMP at 0x2F52.",
+        "sites": [
+          {"addr": "0x2A72", "bytes": "891ED686", "access": "W", "context": "init_calibration_2A55"},
+          {"addr": "0x2F52", "bytes": "3B1ED686", "access": "R", "context": "sub_2EF8"}
+        ]
+      },
+      "0x86D8": {
+        "role": "Axis-Y upper threshold (measured BX+0x32): written 0x2A79, read by CMP at 0x2F5E.",
+        "sites": [
+          {"addr": "0x2A79", "bytes": "891ED886", "access": "W", "context": "init_calibration_2A55"},
+          {"addr": "0x2F5E", "bytes": "3B1ED886", "access": "R", "context": "sub_2EF8"}
+        ]
+      },
+      "0x86DA": {
+        "role": "Joystick present/calibrated flag (0 absent/probing, 1 calibrated): init 0x2A58/0x2A7D; gates polls at 0x2355 and 0x2EFE.",
+        "sites": [
+          {"addr": "0x2355", "bytes": "F706DA86FFFF", "access": "R", "context": "candidate_a_gate"},
+          {"addr": "0x2A58", "bytes": "C706DA860000", "access": "W", "context": "init_calibration_2A55"},
+          {"addr": "0x2A7D", "bytes": "C706DA860100", "access": "W", "context": "init_calibration_2A55"},
+          {"addr": "0x2EFE", "bytes": "F706DA86FFFF", "access": "R", "context": "sub_2EF8"}
+        ]
+      },
+      "0x86DC": {
+        "role": "Joystick button/axis status word built by 0x2EF8; zeroed at 0x10EB and 0x2EF8; consumed by Candidate A at 0x2360.",
+        "sites": [
+          {"addr": "0x10EB", "bytes": "C706DC860000", "access": "W", "context": "global_input_init"},
+          {"addr": "0x2360", "bytes": "A1DC86", "access": "R", "context": "candidate_a_consume"},
+          {"addr": "0x2EF8", "bytes": "C706DC860000", "access": "W", "context": "sub_2EF8"},
+          {"addr": "0x2F11", "bytes": "810EDC860080", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F1C", "bytes": "810EDC860040", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F27", "bytes": "830EDC8640", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F31", "bytes": "810EDC868000", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F40", "bytes": "810EDC860001", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F4C", "bytes": "810EDC860002", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F58", "bytes": "810EDC860004", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F64", "bytes": "810EDC860008", "access": "RW", "context": "sub_2EF8"},
+          {"addr": "0x2F73", "bytes": "F706DC86FFFF", "access": "R", "context": "sub_2EF8"},
+          {"addr": "0x2F7B", "bytes": "C706DC86FFFF", "access": "W", "context": "sub_2EF8"}
+        ]
+      },
+      "0x86DE": {
+        "role": "Keyboard/input status mask maintained by the IRQ1-style ISR entered at 0x6440 (OR on make, AND on break, FFFF in special mode); also fed by the input queue at 0x2DF5/0x2E02; ORed with 0x86DC at 0x2363.",
+        "sites": [
+          {"addr": "0x10E5", "bytes": "C706DE860000", "access": "W", "context": "global_input_init"},
+          {"addr": "0x2363", "bytes": "0B06DE86", "access": "R", "context": "candidate_a_or"},
+          {"addr": "0x2DF5", "bytes": "0906DE86", "access": "RW", "context": "input_queue_decay"},
+          {"addr": "0x2E02", "bytes": "A3DE86", "access": "W", "context": "input_queue_fetch"},
+          {"addr": "0x647B", "bytes": "0916DE86", "access": "RW", "context": "keyboard_isr_make"},
+          {"addr": "0x648E", "bytes": "2116DE86", "access": "RW", "context": "keyboard_isr_break"},
+          {"addr": "0x651F", "bytes": "C706DE86FFFF", "access": "W", "context": "keyboard_isr_special"}
+        ]
+      },
+      "0x03CC": {
+        "role": "Input/mode word (observed values 0,1,0x8000,0x8002); 0x2EF8 forces 0x86DC=FFFF only when it equals 0x8000; set to 0x8000 at 0x1739; tested by ISR at 0x6458.",
+        "sites": [
+          {"addr": "0x1739", "bytes": "C706CC030080", "access": "W", "context": "mode_transition_pause_like"},
+          {"addr": "0x2F6A", "bytes": "813ECC030080", "access": "R", "context": "sub_2EF8"},
+          {"addr": "0x6458", "bytes": "813ECC030080", "access": "R", "context": "keyboard_isr_mode_test"}
+        ]
+      },
+      "0xA39E": {
+        "role": "Gameport timing-loop budget / calibration factor: calibrated by 0x79A8 with PIT channel 0, consumed by 0x79FB and by the busy-wait at 0x7A44.",
+        "sites": [
+          {"addr": "0x79B4", "bytes": "83069EA310", "access": "RW", "context": "calibration_79A8"},
+          {"addr": "0x79B9", "bytes": "8B0E9EA3", "access": "R", "context": "calibration_79A8"},
+          {"addr": "0x79F7", "bytes": "A19EA3", "access": "R", "context": "calibration_79A8"},
+          {"addr": "0x79FB", "bytes": "8B0E9EA3", "access": "R", "context": "sub_79FB"}
+        ]
+      },
+      "0xA3A2": {
+        "role": "Snapshot of remaining loop counter CX from the 0x79FB axis probe: written 0x7A0E and read on the three normal return paths.",
+        "sites": [
+          {"addr": "0x7A0E", "bytes": "890EA2A3", "access": "W", "context": "sub_79FB"},
+          {"addr": "0x7A2B", "bytes": "A1A2A3", "access": "R", "context": "sub_79FB"},
+          {"addr": "0x7A32", "bytes": "A1A2A3", "access": "R", "context": "sub_79FB"},
+          {"addr": "0x7A39", "bytes": "8B1EA2A3", "access": "R", "context": "sub_79FB"}
+        ]
+      }
+    }
+  },
+  "related_context": {
+    "calibration_79A8": {
+      "start": "0x79A8",
+      "end_inclusive": "0x79FA",
+      "end_exclusive": "0x79FB",
+      "byte_length": 83,
+      "entry_xref": "0x2A55",
+      "summary": "PIT-channel-0 assisted gameport timing calibration. Repeatedly raises [0xA39E] by 0x10, triggers the 0x201 RC discharge and measures elapsed PIT ticks until >= 0x1BF8; returns the chosen budget in AX.",
+      "sites": [
+        {"addr": "0x79A8", "bytes": "C7069EA30000", "note": "MOV [0xA39E],0"},
+        {"addr": "0x79AE", "bytes": "BA0102", "note": "MOV DX,0x0201"},
+        {"addr": "0x79B4", "bytes": "83069EA310", "note": "ADD word [0xA39E],0x10 (outer step)"},
+        {"addr": "0x79B9", "bytes": "8B0E9EA3", "note": "MOV CX,[0xA39E] (inner wait count)"},
+        {"addr": "0x79BD", "bytes": "FA", "note": "CLI"},
+        {"addr": "0x79BE", "bytes": "E643", "note": "OUT 0x43,AL: latch PIT counter 0"},
+        {"addr": "0x79C2", "bytes": "E440", "note": "IN AL,0x40 -> latched low byte -> [0xA3A0]"},
+        {"addr": "0x79C4", "bytes": "A2A0A3", "note": "MOV [0xA3A0],AL"},
+        {"addr": "0x79C9", "bytes": "E440", "note": "IN AL,0x40 -> latched high byte -> [0xA3A1]"},
+        {"addr": "0x79CB", "bytes": "A2A1A3", "note": "MOV [0xA3A1],AL"},
+        {"addr": "0x79CE", "bytes": "EE", "note": "OUT DX,AL: gameport trigger"},
+        {"addr": "0x79CF", "bytes": "EC", "note": "IN AL,DX"},
+        {"addr": "0x79D0", "bytes": "EC", "note": "IN AL,DX (LOOPE body 0x79D0..0x79D6)"},
+        {"addr": "0x79D6", "bytes": "E1F8", "note": "LOOPE 0x79D0"},
+        {"addr": "0x79DD", "bytes": "E643", "note": "OUT 0x43,AL: latch PIT counter 0 again"},
+        {"addr": "0x79DF", "bytes": "FB", "note": "STI"},
+        {"addr": "0x79E2", "bytes": "E440", "note": "IN AL,0x40 (second sample low)"},
+        {"addr": "0x79E8", "bytes": "E440", "note": "IN AL,0x40 (second sample high)"},
+        {"addr": "0x79EC", "bytes": "2B06A0A3", "note": "SUB AX,[0xA3A0]"},
+        {"addr": "0x79F0", "bytes": "F7D8", "note": "NEG AX -> elapsed PIT ticks (counter counts down)"},
+        {"addr": "0x79F2", "bytes": "3DF81B", "note": "CMP AX,0x1BF8"},
+        {"addr": "0x79F5", "bytes": "7CBA", "note": "JL 0x79B1: increase budget and retry"},
+        {"addr": "0x79F7", "bytes": "A19EA3", "note": "MOV AX,[0xA39E] (return value)"},
+        {"addr": "0x79FA", "bytes": "C3", "note": "RET"}
+      ]
+    },
+    "unreferenced_island_7A44": {
+      "start": "0x7A44",
+      "end_inclusive": "0x7A5B",
+      "end_exclusive": "0x7A5C",
+      "byte_length": 24,
+      "classification": "Unreferenced code-like/data island immediately after sub_79FB; NOT part of the CALL 0x2EF8 contract.",
+      "reason": "No near E8/E9, short/long conditional branch, or aligned far pointer targets 0x7A44..0x7A5B from outside; the only branch into the range is the internal LOOP 0x7A59 -> 0x7A4F. The prologue F7 F2 is DIV DX with DX simultaneously serving as the high word of dividend DX:AX and the divisor, so the quotient is always >= 0x10000 (or DX=0 divides by zero): it raises #DE and cannot be normal executed 16-bit code. The bytes at 0x7A5C begin an ascending little-endian word table. Consequently the F7 26 9E A3 encoding at 0x7A49 is data-like and is NOT counted as an executed read of 0xA39E in the global family.",
+      "external_entry_xrefs": [],
+      "internal_branches": [
+        {"addr": "0x7A59", "op": "E2", "target": "0x7A4F"}
+      ],
+      "sites": [
+        {"addr": "0x7A44", "bytes": "BA0300", "note": "MOV DX,0x0003 (data-like prologue)"},
+        {"addr": "0x7A47", "bytes": "F7F2", "note": "DIV DX (operand aliases dividend high/divisor; always faults as 16-bit code)"},
+        {"addr": "0x7A49", "bytes": "F7269EA3", "note": "MUL word [0xA39E] byte encoding; not an observed execution access"},
+        {"addr": "0x7A59", "bytes": "E2F4", "note": "LOOP 0x7A4F over ten NOPs at 0x7A4F..0x7A58"},
+        {"addr": "0x7A5B", "bytes": "C3", "note": "RET"}
+      ]
+    },
+    "keyboard_isr_6440": {
+      "entry": "0x6440",
+      "summary": "Keyboard IRQ1-style ISR: CLI, saves registers/segments, loads DS with the relocated DGROUP paragraph (MOV BP,0x184E at 0x644A whose immediate is MZ-relocated at fixup 0x644B; MOV DS,BP at 0x644D), reads the scancode with IN AL,0x60, translates it to a word mask, ORs it into [0x86DE] on make and ANDs the complement on break; the epilogue restores DS/ES and all registers, pulses port 0x61, sends PIC EOI to port 0x20 and executes IRET.",
+      "ds_setup": {
+        "bp_imm_addr": "0x644A",
+        "bp_imm_bytes": "BD4E18",
+        "relocation_site": "0x644B",
+        "raw_paragraph": "0x184E",
+        "mov_ds_addr": "0x644D",
+        "mov_ds_bytes": "8EDD",
+        "scancode_in_addr": "0x644F",
+        "scancode_in_bytes": "E460",
+        "note": "MZ loader adds the load segment to the relocated immediate, so DS = load_seg + 0x184E (the DGROUP paragraph) inside this ISR; the interrupted DS is restored by POP DS at 0x64B4."
+      },
+      "sites": [
+        {"addr": "0x6440", "bytes": "FA", "note": "CLI"},
+        {"addr": "0x6441", "bytes": "50", "note": "PUSH AX (entry also pushes BX,CX,DX,SI,DI,DS,ES,BP through 0x6449)"},
+        {"addr": "0x644A", "bytes": "BD4E18", "note": "MOV BP,0x184E (immediate relocated at 0x644B)"},
+        {"addr": "0x644D", "bytes": "8EDD", "note": "MOV DS,BP"},
+        {"addr": "0x644F", "bytes": "E460", "note": "IN AL,0x60 (keyboard scancode)"},
+        {"addr": "0x6458", "bytes": "813ECC030080", "note": "CMP word [0x03CC],0x8000"},
+        {"addr": "0x647B", "bytes": "0916DE86", "note": "OR [0x86DE],DX (make)"},
+        {"addr": "0x648E", "bytes": "2116DE86", "note": "AND [0x86DE],DX (break)"},
+        {"addr": "0x64B4", "bytes": "1F", "note": "POP DS (restore interrupted DS)"},
+        {"addr": "0x64C6", "bytes": "E620", "note": "OUT 0x20,AL (PIC EOI)"},
+        {"addr": "0x64C9", "bytes": "CF", "note": "IRET"},
+        {"addr": "0x651F", "bytes": "C706DE86FFFF", "note": "Special mode: MOV [0x86DE],0xFFFF"}
+      ]
     }
   }
 }
