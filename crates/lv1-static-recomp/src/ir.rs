@@ -6,6 +6,13 @@ pub enum Reg16 { AX, CX, DX, BX, SP, BP, SI, DI }
 pub enum Reg8 { AL, CL, DL, BL, AH, CH, DH, BH }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ea {
+    BxSi, BxDi, BpSi, BpDi, Si, Di, Disp16(u16), Bx, Bp,
+    BxSiDisp(i16), BxDiDisp(i16), BpSiDisp(i16), BpDiDisp(i16), SiDisp(i16), DiDisp(i16), BpDisp(i16), BxDisp(i16),
+}
+
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IrOp {
     MovAxImm16(u16),
     LoadAxMem16 { addr: u16 },   // AX = *(u16*)mem[addr] (DS:addr abstracted)
@@ -50,6 +57,15 @@ pub enum IrOp {
     ShiftReg16Cl { reg: Reg16, op: u8 },
     AluReg16Imm { reg: Reg16, op: u8, imm: u16 },
     AluReg8Imm { reg: Reg8, op: u8, imm: u8 },
+    LoadReg16Ea { dst: Reg16, ea: Ea },
+    StoreEaReg16 { ea: Ea, src: Reg16 },
+    LoadReg8Ea { dst: Reg8, ea: Ea },
+    StoreEaReg8 { ea: Ea, src: Reg8 },
+    StoreEaImm16 { ea: Ea, imm: u16 },
+    StoreEaImm8 { ea: Ea, imm: u8 },
+    LoadAlMem16 { addr: u16 },
+    StoreMem16Al { addr: u16 },
+
 
     CallRel16 { target_offset: u16, return_offset: u16 },
     RetNear,
@@ -96,6 +112,14 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
         let map_reg8 = |r: &crate::decoder::X86Reg8| -> Reg8 {
             match r { crate::decoder::X86Reg8::AL=>Reg8::AL, crate::decoder::X86Reg8::CL=>Reg8::CL, crate::decoder::X86Reg8::DL=>Reg8::DL, crate::decoder::X86Reg8::BL=>Reg8::BL, crate::decoder::X86Reg8::AH=>Reg8::AH, crate::decoder::X86Reg8::CH=>Reg8::CH, crate::decoder::X86Reg8::DH=>Reg8::DH, crate::decoder::X86Reg8::BH=>Reg8::BH }
         };
+        let map_ea = |e: &crate::decoder::Ea16| -> Ea {
+            match e {
+                crate::decoder::Ea16::BxSi=>Ea::BxSi, crate::decoder::Ea16::BxDi=>Ea::BxDi, crate::decoder::Ea16::BpSi=>Ea::BpSi, crate::decoder::Ea16::BpDi=>Ea::BpDi,
+                crate::decoder::Ea16::Si=>Ea::Si, crate::decoder::Ea16::Di=>Ea::Di, crate::decoder::Ea16::Disp16(a)=>Ea::Disp16(*a), crate::decoder::Ea16::Bx=>Ea::Bx, crate::decoder::Ea16::Bp=>Ea::Bp,
+                crate::decoder::Ea16::BxSiDisp(d)=>Ea::BxSiDisp(*d), crate::decoder::Ea16::BxDiDisp(d)=>Ea::BxDiDisp(*d), crate::decoder::Ea16::BpSiDisp(d)=>Ea::BpSiDisp(*d), crate::decoder::Ea16::BpDiDisp(d)=>Ea::BpDiDisp(*d),
+                crate::decoder::Ea16::SiDisp(d)=>Ea::SiDisp(*d), crate::decoder::Ea16::DiDisp(d)=>Ea::DiDisp(*d), crate::decoder::Ea16::BpDisp(d)=>Ea::BpDisp(*d), crate::decoder::Ea16::BxDisp(d)=>Ea::BxDisp(*d),
+            }
+        };
         let op = match &d.instr {
             Instr::MovRegImm16 { reg: X86Reg16::AX, imm } => IrOp::MovAxImm16(*imm),
             Instr::MovRegImm16 { reg, imm } => IrOp::MovRegImm16 { reg: map_reg(reg), imm: *imm },
@@ -107,6 +131,46 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::MovReg8Reg8 { dst, src } => IrOp::MovReg8Reg8 { dst: map_reg8(dst), src: map_reg8(src) },
             Instr::MovMemAbsImm16 { addr, imm } => IrOp::StoreImm16 { addr: *addr, imm: *imm },
             Instr::MovMemAbsImm8 { addr, imm } => IrOp::StoreImm8 { addr: *addr, imm: *imm },
+            Instr::MovAlMoffs16 { addr } => IrOp::LoadAlMem16 { addr: *addr },
+            Instr::MovMoffs16Al { addr } => IrOp::StoreMem16Al { addr: *addr },
+            Instr::MovR16Rm16 { dst, rm } => match rm {
+                crate::decoder::Rm16::Reg(src) => IrOp::MovRegReg16 { dst: map_reg(dst), src: map_reg(src) },
+                crate::decoder::Rm16::Mem(ea) => match ea {
+                    crate::decoder::Ea16::Disp16(addr) => IrOp::LoadRegMem16 { reg: map_reg(dst), addr: *addr },
+                    _ => IrOp::LoadReg16Ea { dst: map_reg(dst), ea: map_ea(ea) },
+                }
+            },
+            Instr::MovRm16R16 { rm, src } => match rm {
+                crate::decoder::Rm16::Reg(dst) => IrOp::MovRegReg16 { dst: map_reg(dst), src: map_reg(src) },
+                crate::decoder::Rm16::Mem(ea) => match ea {
+                    crate::decoder::Ea16::Disp16(addr) => IrOp::StoreRegMem16 { addr: *addr, reg: map_reg(src) },
+                    _ => IrOp::StoreEaReg16 { ea: map_ea(ea), src: map_reg(src) },
+                }
+            },
+            Instr::MovR8Rm8 { dst, rm } => match rm {
+                crate::decoder::Rm8::Reg(src) => IrOp::MovReg8Reg8 { dst: map_reg8(dst), src: map_reg8(src) },
+                crate::decoder::Rm8::Mem(ea) => match ea {
+                    crate::decoder::Ea16::Disp16(addr) => IrOp::LoadReg8Ea { dst: map_reg8(dst), ea: Ea::Disp16(*addr) },
+                    _ => IrOp::LoadReg8Ea { dst: map_reg8(dst), ea: map_ea(ea) },
+                }
+            },
+            Instr::MovRm8R8 { rm, src } => match rm {
+                crate::decoder::Rm8::Reg(dst) => IrOp::MovReg8Reg8 { dst: map_reg8(dst), src: map_reg8(src) },
+                crate::decoder::Rm8::Mem(ea) => match ea {
+                    crate::decoder::Ea16::Disp16(addr) => IrOp::StoreEaReg8 { ea: Ea::Disp16(*addr), src: map_reg8(src) },
+                    _ => IrOp::StoreEaReg8 { ea: map_ea(ea), src: map_reg8(src) },
+                }
+            },
+            Instr::MovRm8Imm8 { rm, imm } => match rm {
+                crate::decoder::Rm8::Mem(crate::decoder::Ea16::Disp16(addr)) => IrOp::StoreImm8 { addr: *addr, imm: *imm },
+                crate::decoder::Rm8::Mem(ea) => IrOp::StoreEaImm8 { ea: map_ea(ea), imm: *imm },
+                crate::decoder::Rm8::Reg(reg) => IrOp::MovReg8Imm8 { reg: map_reg8(reg), imm: *imm },
+            },
+            Instr::MovRm16Imm16 { rm, imm } => match rm {
+                crate::decoder::Rm16::Mem(crate::decoder::Ea16::Disp16(addr)) => IrOp::StoreImm16 { addr: *addr, imm: *imm },
+                crate::decoder::Rm16::Mem(ea) => IrOp::StoreEaImm16 { ea: map_ea(ea), imm: *imm },
+                crate::decoder::Rm16::Reg(reg) => IrOp::MovRegImm16 { reg: map_reg(reg), imm: *imm },
+            },
             Instr::TestMemAbsImm16 { addr, imm } => IrOp::TestMemImm16 { addr: *addr, imm: *imm },
             Instr::TestAlImm8 { imm } => IrOp::TestAlImm8 { imm: *imm },
             Instr::TestReg8Imm8 { reg, imm } => IrOp::TestReg8Imm8 { reg: map_reg8(reg), imm: *imm },
