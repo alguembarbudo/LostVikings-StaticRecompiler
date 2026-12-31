@@ -55,7 +55,11 @@ if ($WorkerCmd -ne '') {
   Write-Host "RUN_WORKER $cmd"
   if (-not $DryRun) {
     Push-Location $wt
-    try { Invoke-Expression $cmd; if ($LASTEXITCODE -ne 0) { throw "worker failed" } }
+    try {
+      # Run via cmd.exe so '<' redirection works on Windows.
+      cmd.exe /c $cmd
+      if ($LASTEXITCODE -ne 0) { throw "worker failed" }
+    }
     finally { Pop-Location }
   }
 } else {
