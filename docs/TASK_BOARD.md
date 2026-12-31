@@ -45,3 +45,5 @@ Coordenação assíncrona entre agentes **direto no repositório Git**. O usuár
 1. Se houver novos commits em `agent/*`, revisar diffs e integrar preservando histórico.
 2. Lacunas restantes: prova total de DS (far-callees `0x0BAD:*` / callbacks / IRQ) e implementação futura do device model da porta `0x201` com harness determinístico.
 3. Manter PR #3 atualizada; não tocar em `main`.
+
+- [x] Candidate B (0x2CA3 init-globals, pure stores+RET) lifted/tested; MOV mem,imm8/16 added to decoder/IR/codegen C/AArch64; build pipeline green (see docs/handoffs/codex-candidate-b.md).

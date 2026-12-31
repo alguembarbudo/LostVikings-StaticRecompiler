@@ -29,6 +29,10 @@ fn emit_mem_write(out: &mut String, addr: u16, value: &str) {
     let _ = writeln!(out,
         "    if (!guest_write16(mem, mem_len, s->ds, 0x{addr:04X}, {value})) {{ s->halted=1; s->error_code=2; s->ax=ax; return; }}");
 }
+fn emit_mem_write8(out: &mut String, addr: u16, value: &str) {
+    let _ = writeln!(out,
+        "    if (!guest_write8(mem, mem_len, s->ds, 0x{addr:04X}, {value})) {{ s->halted=1; s->error_code=2; s->ax=ax; return; }}");
+}
 
 pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, CodegenError> {
     for ins in &program.instrs {
@@ -58,6 +62,8 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::MovAxImm16(imm) => { let _ = writeln!(out, "    ax = 0x{imm:04X};"); }
             IrOp::LoadAxMem16 { addr } => { emit_mem_read(&mut out, *addr, "ax"); }
             IrOp::StoreAxMem16 { addr } => { emit_mem_write(&mut out, *addr, "ax"); }
+            IrOp::StoreImm16 { addr, imm } => { emit_mem_write(&mut out, *addr, &format!("0x{imm:04X}u")); }
+            IrOp::StoreImm8 { addr, imm } => { emit_mem_write8(&mut out, *addr, &format!("0x{imm:02X}u")); }
             IrOp::TestMemImm16 { addr, imm } => {
                 out.push_str("    { uint16_t value;\n");
                 emit_mem_read(&mut out, *addr, "value");
@@ -101,7 +107,12 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
     let end = program.instrs.last()
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
-    let _ = writeln!(out, "loc_{end:04X}:");
+    let last_falls_through = program.instrs.last().map(|i| {
+        !matches!(i.op, IrOp::Jz{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+    }).unwrap_or(true);
+    if last_falls_through {
+        let _ = writeln!(out, "loc_{end:04X}:");
+    }
     out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return;\n");
     out.push_str("}\n");
     Ok(out)

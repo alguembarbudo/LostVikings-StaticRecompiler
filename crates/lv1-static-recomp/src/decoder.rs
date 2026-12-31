@@ -10,6 +10,8 @@ pub enum Instr {
     MovRegImm16 { reg: X86Reg16, imm: u16 },
     MovRegMemAbs16 { reg: X86Reg16, addr: u16 },
     MovMemAbsReg16 { addr: u16, reg: X86Reg16 },
+    MovMemAbsImm16 { addr: u16, imm: u16 },
+    MovMemAbsImm8 { addr: u16, imm: u8 },
     TestMemAbsImm16 { addr: u16, imm: u16 },
     OrRegMemAbs16 { reg: X86Reg16, addr: u16 },
     XorRegMemAbs16 { reg: X86Reg16, addr: u16 },
@@ -83,6 +85,24 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported AND modrm 0x{modrm:02X}")}); }
             let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
             Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::AndRegMemAbs16{reg:X86Reg16::AX, addr}})
+        }
+        0xC6 => {
+            if i + 5 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV byte [disp16],imm8".into()}); }
+            let modrm = bytes[i+1];
+            let regop = (modrm >> 3) & 7;
+            if modrm != 0x06 || regop != 0 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported C6 modrm 0x{modrm:02X} (only MOV byte [disp16],imm8 /0 modrm=06)")}); }
+            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+            let imm = bytes[i+4];
+            Ok(DecodedInstr{offset, len:5, bytes: bytes[i..i+5].to_vec(), instr: Instr::MovMemAbsImm8{addr, imm}})
+        }
+        0xC7 => {
+            if i + 6 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV word [disp16],imm16".into()}); }
+            let modrm = bytes[i+1];
+            let regop = (modrm >> 3) & 7;
+            if modrm != 0x06 || regop != 0 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported C7 modrm 0x{modrm:02X} (only MOV word [disp16],imm16 /0 modrm=06)")}); }
+            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
+            let imm = u16::from_le_bytes([bytes[i+4], bytes[i+5]]);
+            Ok(DecodedInstr{offset, len:6, bytes: bytes[i..i+6].to_vec(), instr: Instr::MovMemAbsImm16{addr, imm}})
         }
         0xF7 => {
             if i + 6 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated TEST".into()}); }

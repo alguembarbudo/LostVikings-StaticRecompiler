@@ -5,6 +5,8 @@ pub enum IrOp {
     MovAxImm16(u16),
     LoadAxMem16 { addr: u16 },   // AX = *(u16*)mem[addr] (DS:addr abstracted)
     StoreAxMem16 { addr: u16 },  // *(u16*)mem[addr] = AX
+    StoreImm16 { addr: u16, imm: u16 }, // *(u16*)mem[addr] = imm16
+    StoreImm8 { addr: u16, imm: u8 },   // *(u8*)mem[addr] = imm8
     TestMemImm16 { addr: u16, imm: u16 }, // sets flags from mem&imm
     OrAxMem16 { addr: u16 },
     XorAxMem16 { addr: u16 },
@@ -49,6 +51,8 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::MovRegImm16 { reg: X86Reg16::AX, imm } => IrOp::MovAxImm16(*imm),
             Instr::MovRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::LoadAxMem16 { addr: *addr },
             Instr::MovMemAbsReg16 { addr, reg: X86Reg16::AX } => IrOp::StoreAxMem16 { addr: *addr },
+            Instr::MovMemAbsImm16 { addr, imm } => IrOp::StoreImm16 { addr: *addr, imm: *imm },
+            Instr::MovMemAbsImm8 { addr, imm } => IrOp::StoreImm8 { addr: *addr, imm: *imm },
             Instr::TestMemAbsImm16 { addr, imm } => IrOp::TestMemImm16 { addr: *addr, imm: *imm },
             Instr::OrRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::OrAxMem16 { addr: *addr },
             Instr::XorRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::XorAxMem16 { addr: *addr },

@@ -1,4 +1,4 @@
-﻿use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir, CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START};
+use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir, CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START, CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START};
 use std::env;
 
 fn usage() -> String {
@@ -6,10 +6,10 @@ fn usage() -> String {
         "lv1-static-recomp (AOT x86-16 -> C/AArch64 subset)",
         "",
         "Usage:",
-        "  lv1-static-recomp decode --candidate-a",
+        "  lv1-static-recomp decode --candidate-a|--candidate-b",
         "  lv1-static-recomp decode --bytes-hex <HEX> --start <HEX|DEC> --end <HEX|DEC>",
-        "  lv1-static-recomp emit-c --candidate-a [--allow-call-stub]",
-        "  lv1-static-recomp emit-aarch64 --candidate-a [--allow-call-stub]",
+        "  lv1-static-recomp emit-c --candidate-a|--candidate-b [--allow-call-stub]",
+        "  lv1-static-recomp emit-aarch64 --candidate-a|--candidate-b [--allow-call-stub]",
         "  lv1-static-recomp emit-c --bytes-hex <HEX> --start <HEX|DEC> --end <HEX|DEC> [--allow-call-stub]",
         "",
         "Notes:",
@@ -48,14 +48,20 @@ fn get_opt(args: &[String], name: &str) -> Option<String> {
     args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
-fn load_input(args: &[String]) -> Result<(Vec<u8>, u16, u16), String> {
+fn load_input(args: &[String]) -> Result<(Vec<u8>, u16, u16, String), String> {
     if get_flag(args, "--candidate-a") {
         let mut buf = vec![0u8; (CANDIDATE_A_END as usize) + 2];
         let start = CANDIDATE_A_START as usize;
         buf[start..start + CANDIDATE_A_BYTES.len()].copy_from_slice(CANDIDATE_A_BYTES);
-        return Ok((buf, CANDIDATE_A_START, CANDIDATE_A_END));
+        return Ok((buf, CANDIDATE_A_START, CANDIDATE_A_END, "candidate_a".into()));
     }
-    let hex = get_opt(args, "--bytes-hex").ok_or("missing --bytes-hex or --candidate-a")?;
+    if get_flag(args, "--candidate-b") {
+        let mut buf = vec![0u8; (CANDIDATE_B_END as usize) + 2];
+        let start = CANDIDATE_B_START as usize;
+        buf[start..start + CANDIDATE_B_BYTES.len()].copy_from_slice(CANDIDATE_B_BYTES);
+        return Ok((buf, CANDIDATE_B_START, CANDIDATE_B_END, "candidate_b".into()));
+    }
+    let hex = get_opt(args, "--bytes-hex").ok_or("missing --bytes-hex or --candidate-a/--candidate-b")?;
     let start = parse_u16(&get_opt(args, "--start").ok_or("missing --start")?)?;
     let end = parse_u16(&get_opt(args, "--end").ok_or("missing --end")?)?;
     let bytes = parse_hex_bytes(&hex)?;
@@ -63,7 +69,8 @@ fn load_input(args: &[String]) -> Result<(Vec<u8>, u16, u16), String> {
     let s = start as usize;
     if s + bytes.len() > buf.len() { return Err("bytes do not fit in start/end range".into()); }
     buf[s..s+bytes.len()].copy_from_slice(&bytes);
-    Ok((buf, start, end))
+    let name = get_opt(args, "--name").unwrap_or_else(|| "candidate".into());
+    Ok((buf, start, end, name))
 }
 
 fn main() {
@@ -76,11 +83,11 @@ fn main() {
     let res = (|| -> Result<String, String> {
         match cmd {
             "decode" => {
-                let (buf, start, end) = load_input(&args)?;
+                let (buf, start, end, name) = load_input(&args)?;
                 let decoded = decoder::decode_range(&buf, start, end).map_err(|e| e.to_string())?;
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
                 let mut out = String::new();
-                out.push_str(&format!("decoded {} instructions (0x{:04X}..0x{:04X})\n", decoded.len(), start, end));
+                out.push_str(&format!("decoded {} instructions ({}, 0x{:04X}..0x{:04X})\n", decoded.len(), name, start, end));
                 for d in &decoded {
                     out.push_str(&format!("  0x{:04X} len={} bytes={:02X?} {:?}\n", d.offset, d.len, d.bytes, d.instr));
                 }
@@ -91,17 +98,17 @@ fn main() {
                 Ok(out)
             }
             "emit-c" => {
-                let (buf, start, end) = load_input(&args)?;
+                let (buf, start, end, name) = load_input(&args)?;
                 let decoded = decoder::decode_range(&buf, start, end).map_err(|e| e.to_string())?;
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
-                let opts = codegen_c::CodegenOptions { function_name: "candidate_a".into(), entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
+                let opts = codegen_c::CodegenOptions { function_name: name, entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
                 codegen_c::generate_c(&irp, &opts).map_err(|e| e.to_string())
             }
             "emit-aarch64" => {
-                let (buf, start, end) = load_input(&args)?;
+                let (buf, start, end, name) = load_input(&args)?;
                 let decoded = decoder::decode_range(&buf, start, end).map_err(|e| e.to_string())?;
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
-                let opts = codegen_aarch64::AArch64Options { function_name: "candidate_a".into(), entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
+                let opts = codegen_aarch64::AArch64Options { function_name: name, entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
                 codegen_aarch64::generate_aarch64(&irp, &opts).map_err(|e| e.to_string())
             }
             _ => Err(format!("unknown command '{cmd}'\n\n{}", usage())),

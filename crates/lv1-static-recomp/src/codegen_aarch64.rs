@@ -109,6 +109,29 @@ fn emit_write16_ds(out: &mut String, addr: u16) {
     out.push_str("    lsr w11, w22, #8\n    add x14, x20, x13\n    strb w11, [x14]\n");
 }
 
+fn emit_write16_imm_ds(out: &mut String, addr: u16, imm: u16) {
+    let next = addr.wrapping_add(1);
+    let _ = writeln!(out, "    ldrh w9, [x19, #{}] // DS", OFF_DS);
+    let _ = writeln!(out, "    mov w10, #0x{addr:04X}");
+    out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n");
+    out.push_str("    cmp x12, x21\n    b.hs .Lmem_fault\n");
+    let _ = writeln!(out, "    mov w10, #0x{next:04X}");
+    out.push_str("    add w13, w10, w9, lsl #4\n    and w13, w13, #0xFFFFF\n");
+    out.push_str("    cmp x13, x21\n    b.hs .Lmem_fault\n");
+    let _ = writeln!(out, "    mov w11, #0x{imm:04X}");
+    out.push_str("    add x14, x20, x12\n    strb w11, [x14]\n");
+    out.push_str("    lsr w11, w11, #8\n    add x14, x20, x13\n    strb w11, [x14]\n");
+}
+
+fn emit_write8_imm_ds(out: &mut String, addr: u16, imm: u8) {
+    let _ = writeln!(out, "    ldrh w9, [x19, #{}] // DS", OFF_DS);
+    let _ = writeln!(out, "    mov w10, #0x{addr:04X}");
+    out.push_str("    add w12, w10, w9, lsl #4\n    and w12, w12, #0xFFFFF\n");
+    out.push_str("    cmp x12, x21\n    b.hs .Lmem_fault\n");
+    let _ = writeln!(out, "    mov w11, #0x{imm:02X}");
+    out.push_str("    add x14, x20, x12\n    strb w11, [x14]\n");
+}
+
 fn emit_ret_near(out: &mut String) {
     out.push_str("    // RET near: pop return IP from SS:SP.\n");
     let _ = writeln!(out, "    ldrh w9, [x19, #{}] // SS", OFF_SS);
@@ -163,6 +186,8 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 out.push_str("    mov w22, w11\n");
             }
             IrOp::StoreAxMem16 { addr } => emit_write16_ds(&mut out, *addr),
+            IrOp::StoreImm16 { addr, imm } => emit_write16_imm_ds(&mut out, *addr, *imm),
+            IrOp::StoreImm8 { addr, imm } => emit_write8_imm_ds(&mut out, *addr, *imm),
             IrOp::TestMemImm16 { addr, imm } => {
                 emit_read16_ds(&mut out, *addr);
                 let _ = writeln!(out, "    mov w12, #0x{imm:04X}");
@@ -214,7 +239,12 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
     let end = program.instrs.last()
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
-    let _ = writeln!(out, ".Lloc_{end:04X}:");
+    let last_falls_through = program.instrs.last().map(|i| {
+        !matches!(i.op, IrOp::Jz{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+    }).unwrap_or(true);
+    if last_falls_through {
+        let _ = writeln!(out, ".Lloc_{end:04X}:");
+    }
     emit_fail(&mut out, 2);
 
     out.push_str(".Lmem_fault:\n");

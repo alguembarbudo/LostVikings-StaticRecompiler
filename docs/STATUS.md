@@ -3,6 +3,7 @@
 ## Atual ? branch `feat/guest-state-segmented-runtime` / PR #3
 - Runtime guest segmentado (`GuestState` + helpers de mem?ria real-mode 20-bit) integrado ao codegen C e ao emitter AArch64.
 - `CALL rel16` para `0x2EF8` continua **bloqueado por padr?o** (fail-fast); `allow_call_failfast_stub` gera apenas caminho bloqueado de harness.
+- **Candidate B (0x2CA3..0x2CE3, init-globals)**: 12 stores imediatos (8/16-bit) + `RET`, sem branch/call/port. Decoder/IR/codegen C/AArch64 estendidos com `MOV [disp16], imm8/imm16` (store imediato). Teste diferencial C (`tests/differential/test_candidate_b.c`) prova valores, write-set exato (20 bytes DS), preserva??o de AX/flags, RET SS:SP e DS/SS n?o-zero. Integrado no `scripts/build_and_test.ps1` e no objeto AArch64.
 - Contrato est?tico do callee `0x2EF8` + golden/verificador independente (`docs/CALLEE_CONTRACT_LV1_0x2EF8.md`, `docs/CALL_CONTRACT_PORT_0x201.md`, `scripts/verify_lv1_call_2ef8_port201.py`, `tests/golden/lv1_call_2ef8_port201.json`): confirma `IN/OUT` porta `0x201`, `CLI/STI/STC`, nested call `0x79FB` e acessos DS. Modelo completo de hardware/temporiza??o/IRQ continua n?o implementado.
 - **Fase 1 runtime port 0x201 (isolada, sem codegen/IR)** integrada no PR #3: `runtime/guest_io.h` (trace scripted de `IN`/`OUT` porta `0x201`, verifica??o de sequ?ncia, fail-closed), `runtime/guest_irq.h` (`CLI`/`STI` + shadow por aposentadoria de instru??o), `GuestState.iflag/irq_shadow` anexados ap?s `error_code` (offsets antigos preservados; `iflag=36`, `irq_shadow=37`), `tests/runtime/test_guest_io.c`.
 - Contrato de entrada/sa?da do caminho ZF==1 do Candidate A documentado e testado (`docs/CANDIDATE_A_INPUT_CONTRACT.md`).
@@ -11,8 +12,8 @@
 
 ## Valida??o
 
-- `cargo test`: 14/14 (`candidate_a`).
-- `scripts/build_and_test.ps1` com `LV1_EXE` (exe real, read-only): `ALL TESTS PASS`, `GUEST_RUNTIME_TESTS_PASS`, `GUEST_IO_TESTS_PASS` (host), `AARCH64_OBJECTS_OK` (inclui `test_guest_io.aarch64.o`), `GOLDEN_DECODE_PASS`, `MZ_MAP_PASS`, `DS_INIT_AUDIT_PASS`, `PORT201_CONTRACT_PASS`.
+- `cargo test`: 14/14 (`candidate_a`) + 4/4 (`candidate_b`).
+- `scripts/build_and_test.ps1` com `LV1_EXE` (exe real, read-only): `ALL TESTS PASS` (Candidate A), `CANDIDATE_B_PASS` (Candidate B diferencial), `GUEST_RUNTIME_TESTS_PASS`, `GUEST_IO_TESTS_PASS` (host), `AARCH64_OBJECTS_OK` (inclui `generated_candidate_b.aarch64.o`), `GOLDEN_DECODE_PASS`, `MZ_MAP_PASS`, `DS_INIT_AUDIT_PASS`, `PORT201_CONTRACT_PASS`.
 
 ## Limita??es e pend?ncias
 

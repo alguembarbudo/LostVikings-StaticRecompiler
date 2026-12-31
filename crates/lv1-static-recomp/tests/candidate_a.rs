@@ -51,7 +51,7 @@ fn candidate_a_ir_memory_access_set_matches_contract() {
             | IrOp::AndAxMem16 { addr } => {
                 reads.insert(addr);
             }
-            IrOp::StoreAxMem16 { addr } => {
+            IrOp::StoreAxMem16 { addr } | IrOp::StoreImm16 { addr, .. } | IrOp::StoreImm8 { addr, .. } => {
                 writes.insert(addr);
             }
             _ => {}
@@ -192,6 +192,8 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::MovAxImm16(v) => { s.ax=v; ip = ins.source_offset + ins.source_len; }
             IrOp::LoadAxMem16{addr} => { s.ax=s.rd16(addr); ip = ins.source_offset + ins.source_len; }
             IrOp::StoreAxMem16{addr} => { s.wr16(addr, s.ax); ip = ins.source_offset + ins.source_len; }
+            IrOp::StoreImm16{addr, imm} => { s.wr16(addr, imm); ip = ins.source_offset + ins.source_len; }
+            IrOp::StoreImm8{addr, imm} => { let a=addr as usize; s.mem[a]=imm; ip = ins.source_offset + ins.source_len; }
             IrOp::TestMemImm16{addr,imm} => { let tmp = s.rd16(addr) & imm; set_flags(s,tmp); ip = ins.source_offset + ins.source_len; }
             IrOp::OrAxMem16{addr} => { s.ax = s.ax | s.rd16(addr); set_flags(s,s.ax); ip = ins.source_offset + ins.source_len; }
             IrOp::XorAxMem16{addr} => { s.ax = s.ax ^ s.rd16(addr); set_flags(s,s.ax); ip = ins.source_offset + ins.source_len; }

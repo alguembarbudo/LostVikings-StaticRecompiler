@@ -34,3 +34,34 @@ pub fn lower_candidate_a() -> Result<ir::IrProgram, String> {
     let decoded = decode_candidate_a().map_err(|e| e.to_string())?;
     ir::lower(&decoded).map_err(|e| e.to_string())
 }
+
+/// Candidate B: init-globals routine at 0x2CA3..0x2CE3 (12 stores + RET).
+/// Pure DS memory stores of immediate constants; no branches/calls/ports.
+pub const CANDIDATE_B_START: u16 = 0x2CA3;
+pub const CANDIDATE_B_END: u16 = 0x2CE3;
+pub const CANDIDATE_B_BYTES: &[u8] = &[
+    0xC6, 0x06, 0x2E, 0x03, 0x00, // MOV byte ptr [0x032E], 0x00
+    0xC6, 0x06, 0x28, 0x00, 0x00, // MOV byte ptr [0x0028], 0x00
+    0xC7, 0x06, 0xD4, 0x03, 0x00, 0x00, // MOV word ptr [0x03D4], 0x0000
+    0xC7, 0x06, 0xCC, 0x03, 0x00, 0x00, // MOV word ptr [0x03CC], 0x0000
+    0xC7, 0x06, 0x36, 0x03, 0x00, 0x00, // MOV word ptr [0x0336], 0x0000
+    0xC7, 0x06, 0x4A, 0x03, 0x00, 0x00, // MOV word ptr [0x034A], 0x0000
+    0xC7, 0x06, 0x4C, 0x03, 0x00, 0x00, // MOV word ptr [0x034C], 0x0000
+    0xC7, 0x06, 0x34, 0x03, 0x00, 0x00, // MOV word ptr [0x0334], 0x0000
+    0xC7, 0x06, 0x31, 0x03, 0x00, 0x00, // MOV word ptr [0x0331], 0x0000
+    0xC7, 0x06, 0xAF, 0x25, 0xFF, 0xFF, // MOV word ptr [0x25AF], 0xFFFF
+    0xC7, 0x06, 0xC2, 0x03, 0xFF, 0xFF, // MOV word ptr [0x03C2], 0xFFFF
+    0xC3, // RET
+];
+
+pub fn decode_candidate_b() -> Result<Vec<decoder::DecodedInstr>, decoder::DecodeError> {
+    let mut buf = vec![0u8; (CANDIDATE_B_END as usize) + 2];
+    let start = CANDIDATE_B_START as usize;
+    buf[start..start + CANDIDATE_B_BYTES.len()].copy_from_slice(CANDIDATE_B_BYTES);
+    decoder::decode_range(&buf, CANDIDATE_B_START, CANDIDATE_B_END)
+}
+
+pub fn lower_candidate_b() -> Result<ir::IrProgram, String> {
+    let decoded = decode_candidate_b().map_err(|e| e.to_string())?;
+    ir::lower(&decoded).map_err(|e| e.to_string())
+}
