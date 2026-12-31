@@ -81,6 +81,11 @@ pub enum IrOp {
     IncEa8 { ea: Ea },
     DecEa8 { ea: Ea },
     PushEa16 { ea: Ea },
+    AluReg16Reg16 { op: u8, dst: Reg16, src: Reg16 },
+    AluEa16Reg16 { op: u8, ea: Ea, src: Reg16 },
+    AluReg16Ea16 { op: u8, dst: Reg16, ea: Ea },
+    AluAxImm16 { op: u8, imm: u16 },
+
 
 
 
@@ -243,6 +248,26 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::DecRm8 { rm: crate::decoder::Rm8::Mem(ea) } => IrOp::DecEa8 { ea: map_ea(ea) },
             Instr::PushRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::PushReg16 { reg: map_reg(reg) },
             Instr::PushRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::PushEa16 { ea: map_ea(ea) },
+            Instr::AluAxImm16 { op, imm } => IrOp::AluAxImm16 { op: *op, imm: *imm },
+            Instr::AluRm16Reg16 { op, rm, reg } => match rm {
+                crate::decoder::Rm16::Reg(dst) => IrOp::AluReg16Reg16 { op:*op, dst: map_reg(dst), src: map_reg(reg) },
+                crate::decoder::Rm16::Mem(ea) => IrOp::AluEa16Reg16 { op:*op, ea: map_ea(ea), src: map_reg(reg) },
+            },
+            Instr::AluReg16Rm16 { op, dst, rm } => match rm {
+                crate::decoder::Rm16::Reg(src) => IrOp::AluReg16Reg16 { op:*op, dst: map_reg(dst), src: map_reg(src) },
+                crate::decoder::Rm16::Mem(crate::decoder::Ea16::Disp16(addr)) => {
+                    // preserve legacy IR shapes used by existing tests
+                    match (*op, dst) {
+                        (1, crate::decoder::X86Reg16::AX) => IrOp::OrAxMem16 { addr: *addr },
+                        (4, crate::decoder::X86Reg16::AX) => IrOp::AndAxMem16 { addr: *addr },
+                        (6, crate::decoder::X86Reg16::AX) => IrOp::XorAxMem16 { addr: *addr },
+                        _ => IrOp::AluReg16Ea16 { op:*op, dst: map_reg(dst), ea: Ea::Disp16(*addr) },
+                    }
+                }
+                crate::decoder::Rm16::Mem(ea) => IrOp::AluReg16Ea16 { op:*op, dst: map_reg(dst), ea: map_ea(ea) },
+            },
+            Instr::AluRm8Reg8 { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r/m8,r8 not supported yet".into()}); }
+            Instr::AluReg8Rm8 { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r8,r/m8 not supported yet".into()}); }
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },

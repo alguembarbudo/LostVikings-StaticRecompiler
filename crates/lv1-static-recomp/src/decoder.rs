@@ -67,6 +67,12 @@ pub enum Instr {
     IncRm8 { rm: Rm8 },
     DecRm8 { rm: Rm8 },
     PushRm16 { rm: Rm16 },
+    AluRm16Reg16 { op: u8, rm: Rm16, reg: X86Reg16 },
+    AluReg16Rm16 { op: u8, dst: X86Reg16, rm: Rm16 },
+    AluRm8Reg8 { op: u8, rm: Rm8, reg: X86Reg8 },
+    AluReg8Rm8 { op: u8, dst: X86Reg8, rm: Rm8 },
+    AluAxImm16 { op: u8, imm: u16 },
+
 
 
 
@@ -240,26 +246,32 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             };
             Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr})
         }
-        0x0B => {
-            if i + 4 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated OR".into()}); }
-            let modrm = bytes[i+1];
-            if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported OR modrm 0x{modrm:02X} (only 0x06 AX,[disp16])")}); }
-            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
-            Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::OrRegMemAbs16{reg:X86Reg16::AX, addr}})
+        0x01|0x09|0x21|0x29|0x31|0x39 => { // ALU r/m16, r16
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated ALU r/m16,r16".into()});}
+            let modrm=bytes[i+1]; let reg=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let (rm,len)=decode_rm16(bytes,i,modrm)?;
+            let op = match b0 { 0x01=>0,0x09=>1,0x21=>4,0x29=>5,0x31=>6,0x39=>7,_=>0 };
+            Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr:Instr::AluRm16Reg16{op,rm,reg}})
         }
-        0x33 => {
-            if i + 4 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated XOR".into()}); }
-            let modrm = bytes[i+1];
-            if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported XOR modrm 0x{modrm:02X}")}); }
-            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
-            Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::XorRegMemAbs16{reg:X86Reg16::AX, addr}})
+        0x03|0x0B|0x23|0x2B|0x33|0x3B => { // ALU r16, r/m16
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated ALU r16,r/m16".into()});}
+            let modrm=bytes[i+1]; let dst=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let (rm,len)=decode_rm16(bytes,i,modrm)?;
+            let op = match b0 { 0x03=>0,0x0B=>1,0x23=>4,0x2B=>5,0x33=>6,0x3B=>7,_=>0 };
+            // preserve legacy decode shapes used by existing tests
+            let instr = match (&dst, &rm, b0) {
+                (X86Reg16::AX, Rm16::Mem(Ea16::Disp16(addr)), 0x0B) => Instr::OrRegMemAbs16{reg:X86Reg16::AX, addr:*addr},
+                (X86Reg16::AX, Rm16::Mem(Ea16::Disp16(addr)), 0x23) => Instr::AndRegMemAbs16{reg:X86Reg16::AX, addr:*addr},
+                (X86Reg16::AX, Rm16::Mem(Ea16::Disp16(addr)), 0x33) => Instr::XorRegMemAbs16{reg:X86Reg16::AX, addr:*addr},
+                _ => Instr::AluReg16Rm16{op,dst,rm},
+            };
+            Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr})
         }
-        0x23 => {
-            if i + 4 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated AND".into()}); }
-            let modrm = bytes[i+1];
-            if modrm != 0x06 { return Err(DecodeError{offset, byte:b0, reason:format!("unsupported AND modrm 0x{modrm:02X}")}); }
-            let addr = u16::from_le_bytes([bytes[i+2], bytes[i+3]]);
-            Ok(DecodedInstr{offset, len:4, bytes: bytes[i..i+4].to_vec(), instr: Instr::AndRegMemAbs16{reg:X86Reg16::AX, addr}})
+        0x05|0x0D|0x25|0x2D|0x35 => {
+            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated ALU AX,imm16".into()});}
+            let imm=u16::from_le_bytes([bytes[i+1],bytes[i+2]]);
+            let op = match b0 { 0x05=>0,0x0D=>1,0x25=>4,0x2D=>5,0x35=>6,_=>0 };
+            Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::AluAxImm16{op,imm}})
         }
         0xC6 => {
             if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated C6".into()}); }
