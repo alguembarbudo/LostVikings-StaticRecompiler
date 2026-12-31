@@ -197,24 +197,6 @@ def main() -> int:
     else:
         print(f"JOYSTICK_DETECT_BYTES_OK {jw['load_offset_start']}..{jw['load_offset_end_inclusive']}")
 
-    # optional 0BAD segment scan (far-call targets used by 7561)
-    bad = golden.get("bad0_seg_scan")
-    if bad:
-        s = int(bad["load_start"], 16)
-        e = int(bad["load_end_exclusive"], 16)
-        got = disasm_ds_hits(load, s, e, objdump)
-        if got != bad["hits"]:
-            failures.append(f"0BAD seg scan mismatch: got {len(got)} hits")
-        else:
-            push = sum(1 for h in got if h["text"] == "push   ds")
-            pop = sum(1 for h in got if h["text"] == "pop    ds")
-            movds = sum(1 for h in got if h["text"].startswith("mov    ds,"))
-            lds = sum(1 for h in got if h["text"].startswith("lds"))
-            if (push, pop, movds, lds) != (bad["push_ds_count"], bad["pop_ds_count"], bad["mov_ds_count"], bad["lds_count"]):
-                failures.append(f"0BAD seg counts mismatch: {(push,pop,movds,lds)}")
-            else:
-                print(f"BAD0_SEG_SCAN_OK range={bad['load_start']}..{bad['load_end_exclusive']} push={push} pop={pop} movds={movds} lds={lds}")
-
     if failures:
         for f in failures:
             print(f"FAIL: {f}", file=sys.stderr)

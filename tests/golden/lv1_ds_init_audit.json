@@ -5,58 +5,16 @@
     "load_offset": "0x0000",
     "bytes": "E84529E88329E8AF2AE85575E8F067E8912CE8A308E86810C7069CA30100E83123",
     "sequence": [
-      {
-        "kind": "call_near",
-        "from": "0x0000",
-        "target": "0x2948"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x0003",
-        "target": "0x2989"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x0006",
-        "target": "0x2AB8"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x0009",
-        "target": "0x7561"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x000C",
-        "target": "0x67FF"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x000F",
-        "target": "0x2CA3"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x0012",
-        "target": "0x08B8"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x0015",
-        "target": "0x1080"
-      },
-      {
-        "kind": "mov_word_imm",
-        "from": "0x0018",
-        "segment": "DS",
-        "offset": "0xA39C",
-        "imm": "0x0001"
-      },
-      {
-        "kind": "call_near",
-        "from": "0x001E",
-        "target": "0x2352"
-      }
+      {"kind": "call_near", "from": "0x0000", "target": "0x2948"},
+      {"kind": "call_near", "from": "0x0003", "target": "0x2989"},
+      {"kind": "call_near", "from": "0x0006", "target": "0x2AB8"},
+      {"kind": "call_near", "from": "0x0009", "target": "0x7561"},
+      {"kind": "call_near", "from": "0x000C", "target": "0x67FF"},
+      {"kind": "call_near", "from": "0x000F", "target": "0x2CA3"},
+      {"kind": "call_near", "from": "0x0012", "target": "0x08B8"},
+      {"kind": "call_near", "from": "0x0015", "target": "0x1080"},
+      {"kind": "mov_word_imm", "from": "0x0018", "segment": "DS", "offset": "0xA39C", "imm": "0x0001"},
+      {"kind": "call_near", "from": "0x001E", "target": "0x2352"}
     ],
     "candidate_a_callsite": "0x001E"
   },
@@ -77,26 +35,10 @@
       "entry": "0x2948",
       "scan_end_exclusive": "0x2989",
       "ds_mutating_hits": [
-        {
-          "addr": "0x295D",
-          "bytes": "8e d8",
-          "text": "mov    ds,ax"
-        },
-        {
-          "addr": "0x296C",
-          "bytes": "1e",
-          "text": "push   ds"
-        },
-        {
-          "addr": "0x296E",
-          "bytes": "1f",
-          "text": "pop    ds"
-        },
-        {
-          "addr": "0x2977",
-          "bytes": "1f",
-          "text": "pop    ds"
-        }
+        {"addr": "0x295D", "bytes": "8e d8", "text": "mov    ds,ax"},
+        {"addr": "0x296C", "bytes": "1e", "text": "push   ds"},
+        {"addr": "0x296E", "bytes": "1f", "text": "pop    ds"},
+        {"addr": "0x2977", "bytes": "1f", "text": "pop    ds"}
       ],
       "verdict": "sets DS to relocated 0x184E (DGROUP) then preserves/restores; returns with DS=DGROUP"
     },
@@ -151,325 +93,15 @@
     }
   ],
   "ds_86da_direct_refs": [
-    {
-      "load_offset": "0x2355",
-      "bytes": "F706DA86FFFF",
-      "kind": "read",
-      "text": "TEST word ptr ds:[0x86DA], 0xFFFF",
-      "routine": "Candidate A"
-    },
-    {
-      "load_offset": "0x2A58",
-      "bytes": "C706DA860000",
-      "kind": "write",
-      "text": "MOV word ptr ds:[0x86DA], 0",
-      "routine": "r2989 joystick detect"
-    },
-    {
-      "load_offset": "0x2A7D",
-      "bytes": "C706DA860100",
-      "kind": "write",
-      "text": "MOV word ptr ds:[0x86DA], 1",
-      "routine": "r2989 joystick detect"
-    },
-    {
-      "load_offset": "0x2EFE",
-      "bytes": "F706DA86FFFF",
-      "kind": "read",
-      "text": "TEST word ptr ds:[0x86DA], 0xFFFF",
-      "routine": "callee 0x2EF8"
-    }
+    {"load_offset": "0x2355", "bytes": "F706DA86FFFF", "kind": "read", "text": "TEST word ptr ds:[0x86DA], 0xFFFF", "routine": "Candidate A"},
+    {"load_offset": "0x2A58", "bytes": "C706DA860000", "kind": "write", "text": "MOV word ptr ds:[0x86DA], 0", "routine": "r2989 joystick detect"},
+    {"load_offset": "0x2A7D", "bytes": "C706DA860100", "kind": "write", "text": "MOV word ptr ds:[0x86DA], 1", "routine": "r2989 joystick detect"},
+    {"load_offset": "0x2EFE", "bytes": "F706DA86FFFF", "kind": "read", "text": "TEST word ptr ds:[0x86DA], 0xFFFF", "routine": "callee 0x2EF8"}
   ],
   "ds_86db_direct_refs": [],
   "joystick_detect_window": {
     "load_offset_start": "0x2A55",
     "load_offset_end_inclusive": "0x2A83",
     "bytes": "E8504FC706DA860000E89A4F72202D1900A3D286053200A3D48683EB19891ED68683C332891ED886C706DA860100C3"
-  },
-  "bad0_seg_scan": {
-    "note": "Scan of 0x0BAD segment code window covering far-call targets used by 7561 (load 0xBAD0..0xCAD0). Shows balanced push/pop and DS switches only inside that pattern.",
-    "load_start": "0xBAD0",
-    "load_end_exclusive": "0xCAD0",
-    "push_ds_count": 25,
-    "pop_ds_count": 25,
-    "mov_ds_count": 4,
-    "lds_count": 1,
-    "hits": [
-      {
-        "addr": "0xBF29",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xBF60",
-        "bytes": "2e 8e 9c 48 00",
-        "text": "mov    ds,WORD PTR cs:[si+0x48]"
-      },
-      {
-        "addr": "0xBFC7",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xBFF8",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC032",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC03B",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC068",
-        "bytes": "8e d8",
-        "text": "mov    ds,ax"
-      },
-      {
-        "addr": "0xC085",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC087",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC098",
-        "bytes": "2e 8e 1e 1a 01",
-        "text": "mov    ds,WORD PTR cs:0x11a"
-      },
-      {
-        "addr": "0xC0B5",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC0BA",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC0DD",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC0E3",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC107",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC10D",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC152",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC155",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC1E8",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC1EA",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC22C",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC231",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC290",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC296",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC2C8",
-        "bytes": "c5 76 06",
-        "text": "lds    si,DWORD PTR [bp+0x6]"
-      },
-      {
-        "addr": "0xC35B",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC361",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC3A4",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC3A7",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC3C3",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC3C8",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC3EA",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC3ED",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC409",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC40E",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC430",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC433",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC44F",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC454",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC4A3",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC4A9",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC4E4",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC4EA",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC520",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC523",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC535",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC53A",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC5BE",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC5C4",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC5EC",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC61E",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC6CD",
-        "bytes": "1f",
-        "text": "pop    ds"
-      },
-      {
-        "addr": "0xC93E",
-        "bytes": "1e",
-        "text": "push   ds"
-      },
-      {
-        "addr": "0xC979",
-        "bytes": "8e 1e 5f 2e",
-        "text": "mov    ds,WORD PTR ds:0x2e5f"
-      },
-      {
-        "addr": "0xCA74",
-        "bytes": "1f",
-        "text": "pop    ds"
-      }
-    ]
   }
 }

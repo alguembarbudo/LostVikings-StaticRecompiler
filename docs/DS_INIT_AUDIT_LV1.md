@@ -53,9 +53,7 @@ The verifier disassembles each range with objdump and reports `push ds` / `pop d
 | `0x08B8` | `0x08B8..0x08C8` | none | no DS mutation |
 | `0x1080` (to first ret) | `0x1080..0x11A1` | none | no DS mutation (ret `0x11A0`) |
 
-`0x7561` body note: it makes far calls into segment `0x0BAD` (relocated) and passes callback pointer `CS:0x76BC` (`push cs; push 0x76BC; call 0BAD:07C3`). The callback at `0x76BC` begins with `pushf; cli; ...; push ds`.
-
-Additional scan (verified): load window `0xBAD0..0xCAD0` (covers the 0x0BAD:xxxx far-call targets used by 7561, including up to `0x0BAD:0x0CDB`) contains 55 DS-related instructions: 25 `push ds`, 25 `pop ds`, 4 `mov ds,...`, 1 `lds` — balanced push/pop with DS switches only as `mov ds,ax` / `mov ds,WORD PTR cs:[...]` / `lds` inside that pattern. This is strong evidence the 0BAD sound-library segment preserves caller DS, but not a full path proof for every routine in the segment.
+`0x7561` body note: it makes far calls into segment `0x0BAD` (relocated) and passes callback pointer `CS:0x76BC` (`push cs; push 0x76BC; call 0BAD:07C3`). The callback at `0x76BC` begins with `pushf; cli; ...; push ds` (seen during scan), indicating DS is saved by that callback; the callback/far-callee bodies were not fully audited.
 
 ## Relevant callee evidence
 
@@ -85,8 +83,8 @@ No direct reference to `0x86DB` exists. The two writes are only in `0x2989`'s jo
 - **Proved by bytes:** `0x2948` establishes `DS = relocated 0x184E` and returns with it.
 - **Proved by bytes/scan:** entry sequence `0x0000..0x001E` has no DS mutation; the scanned bodies of `0x2948,0x2989,0x2AB8,0x7561,0x67FF(entry),0x2CA3,0x08B8,0x1080(first-ret range)` contain no DS mutation except `0x2948`'s controlled set+restore.
 - **Supported:** observed callees (`0x6528`, `0x28A9`, `0x79A8`, `0x79FB`, `0x0D9F` success path) preserve DS.
-- **Not fully proved:** complete path-sensitive proof for every routine in `0x0BAD:*` and every callback/IRQ path reachable during init; indirect memory writes to DS-resident pointers; DOS/BIOS interrupt side effects beyond static scan. The 0BAD segment window used by 7561 far-calls is now scanned and shows balanced DS save/restore.
-- **Practical implication:** the `DS = load_seg + 0x184E` model for the Candidate A callsite is strongly supported and consistent with all direct evidence; treat as evidenced assumption (very strong), not a whole-program formal proof.
+- **Not fully proved:** complete callee graph under all init routines, especially far calls from `0x7561` into `0x0BAD:*` and any callback/IRQ path reachable during init; indirect memory writes to DS-resident pointers; DOS/BIOS interrupt side effects beyond static scan.
+- **Practical implication:** the `DS = load_seg + 0x184E` model for the Candidate A callsite is strongly supported and consistent with all direct evidence; it should still be treated as an evidenced assumption, not a whole-program proof.
 
 ## Reproduction
 
