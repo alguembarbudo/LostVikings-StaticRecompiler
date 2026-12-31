@@ -33,3 +33,9 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed" }
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 Write-Host "AARCH64_OBJECTS_OK"
 
+if ($env:LV1_EXE) {
+    Write-Host "== golden decode verify =="
+    python scripts/verify_candidate_a_decode.py $env:LV1_EXE
+    if ($LASTEXITCODE -ne 0) { throw "golden decode verification failed" }
+}
+

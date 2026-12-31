@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "binary_sha256": "7EB81EC3C39BD96145671EC8616D48FBBC27C779485B61936DB38F962F79B21B",
+  "header_size": "0x200",
+  "candidate": {
+    "entry_offset": "0x2352",
+    "end_offset_exclusive": "0x237F",
+    "byte_length": 45,
+    "previous_byte": "0xC3",
+    "previous_byte_offset": "0x2351",
+    "next_byte": "0xB9",
+    "next_byte_offset": "0x237F",
+    "xrefs_to_entry_count": 7,
+    "xrefs_into_middle_count": 0
+  },
+  "instructions": [
+    {
+      "index": 1,
+      "source_offset": "0x2352",
+      "length": 3,
+      "bytes": "B8 00 00",
+      "mnemonic": "MOV AX,0x0000",
+      "op": "MovAxImm16",
+      "operands": {"imm": "0x0000"}
+    },
+    {
+      "index": 2,
+      "source_offset": "0x2355",
+      "length": 6,
+      "bytes": "F7 06 DA 86 FF FF",
+      "mnemonic": "TEST word ptr [0x86DA],0xFFFF",
+      "op": "TestMemImm16",
+      "operands": {"addr": "0x86DA", "imm": "0xFFFF"}
+    },
+    {
+      "index": 3,
+      "source_offset": "0x235B",
+      "length": 2,
+      "bytes": "74 06",
+      "mnemonic": "JZ +0x06 -> 0x2363",
+      "op": "JzRel8",
+      "operands": {"disp": "0x06", "target": "0x2363"}
+    },
+    {
+      "index": 4,
+      "source_offset": "0x235D",
+      "length": 3,
+      "bytes": "E8 98 0B",
+      "mnemonic": "CALL rel16 -> 0x2EF8",
+      "op": "CallRel16",
+      "operands": {"disp": "0x0B98", "target": "0x2EF8", "return_ip": "0x2360"}
+    },
+    {
+      "index": 5,
+      "source_offset": "0x2360",
+      "length": 3,
+      "bytes": "A1 DC 86",
+      "mnemonic": "MOV AX,[0x86DC]",
+      "op": "LoadAxMem16",
+      "operands": {"addr": "0x86DC"}
+    },
+    {
+      "index": 6,
+      "source_offset": "0x2363",
+      "length": 4,
+      "bytes": "0B 06 DE 86",
+      "mnemonic": "OR AX,[0x86DE]",
+      "op": "OrAxMem16",
+      "operands": {"addr": "0x86DE"}
+    },
+    {
+      "index": 7,
+      "source_offset": "0x2367",
+      "length": 3,
+      "bytes": "A3 B6 03",
+      "mnemonic": "MOV [0x03B6],AX",
+      "op": "StoreAxMem16",
+      "operands": {"addr": "0x03B6"}
+    },
+    {
+      "index": 8,
+      "source_offset": "0x236A",
+      "length": 3,
+      "bytes": "A1 B6 03",
+      "mnemonic": "MOV AX,[0x03B6]",
+      "op": "LoadAxMem16",
+      "operands": {"addr": "0x03B6"}
+    },
+    {
+      "index": 9,
+      "source_offset": "0x236D",
+      "length": 4,
+      "bytes": "33 06 BA 03",
+      "mnemonic": "XOR AX,[0x03BA]",
+      "op": "XorAxMem16",
+      "operands": {"addr": "0x03BA"}
+    },
+    {
+      "index": 10,
+      "source_offset": "0x2371",
+      "length": 4,
+      "bytes": "23 06 B6 03",
+      "mnemonic": "AND AX,[0x03B6]",
+      "op": "AndAxMem16",
+      "operands": {"addr": "0x03B6"}
+    },
+    {
+      "index": 11,
+      "source_offset": "0x2375",
+      "length": 3,
+      "bytes": "A3 B8 03",
+      "mnemonic": "MOV [0x03B8],AX",
+      "op": "StoreAxMem16",
+      "operands": {"addr": "0x03B8"}
+    },
+    {
+      "index": 12,
+      "source_offset": "0x2378",
+      "length": 3,
+      "bytes": "A1 B6 03",
+      "mnemonic": "MOV AX,[0x03B6]",
+      "op": "LoadAxMem16",
+      "operands": {"addr": "0x03B6"}
+    },
+    {
+      "index": 13,
+      "source_offset": "0x237B",
+      "length": 3,
+      "bytes": "A3 BA 03",
+      "mnemonic": "MOV [0x03BA],AX",
+      "op": "StoreAxMem16",
+      "operands": {"addr": "0x03BA"}
+    },
+    {
+      "index": 14,
+      "source_offset": "0x237E",
+      "length": 1,
+      "bytes": "C3",
+      "mnemonic": "RET near",
+      "op": "RetNear",
+      "operands": {}
+    }
+  ]
+}
