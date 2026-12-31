@@ -160,6 +160,22 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    if (s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
                 continue;
             }
+            IrOp::Jne { target_offset, fallthrough_offset } => {
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if (!s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
+            IrOp::Jcxz { target_offset, fallthrough_offset } => {
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if (s->cx == 0) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
+            IrOp::Loope { target_offset, fallthrough_offset } => {
+                out.push_str("    s->cx = (uint16_t)(s->cx - 1u);\n");
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if (s->cx != 0 && s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
@@ -186,7 +202,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::CallRel16{..} | IrOp::RetNear)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

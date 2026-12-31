@@ -30,6 +30,9 @@ pub enum IrOp {
     XorAxMem16 { addr: u16 },
     AndAxMem16 { addr: u16 },
     Jz { target_offset: u16, fallthrough_offset: u16 },
+    Jne { target_offset: u16, fallthrough_offset: u16 },
+    Jcxz { target_offset: u16, fallthrough_offset: u16 },
+    Loope { target_offset: u16, fallthrough_offset: u16 },
     CallRel16 { target_offset: u16, return_offset: u16 },
     RetNear,
     Cli,
@@ -102,6 +105,9 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
                 return Err(LowerError{offset:d.offset, reason:"ALU op with unsupported reg (only AX supported)".into()});
             }
             Instr::JzRel8 { target, .. } => IrOp::Jz { target_offset: *target, fallthrough_offset: d.offset.wrapping_add(d.len) },
+            Instr::JneRel8 { target, .. } => IrOp::Jne { target_offset: *target, fallthrough_offset: d.offset.wrapping_add(d.len) },
+            Instr::JcxzRel8 { target, .. } => IrOp::Jcxz { target_offset: *target, fallthrough_offset: d.offset.wrapping_add(d.len) },
+            Instr::LoopeRel8 { target, .. } => IrOp::Loope { target_offset: *target, fallthrough_offset: d.offset.wrapping_add(d.len) },
             Instr::CallRel16 { target, return_ip, .. } => IrOp::CallRel16 { target_offset: *target, return_offset: *return_ip },
             Instr::RetNear => IrOp::RetNear,
             Instr::Cli => IrOp::Cli,

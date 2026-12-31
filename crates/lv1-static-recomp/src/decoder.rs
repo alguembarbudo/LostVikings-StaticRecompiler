@@ -28,6 +28,9 @@ pub enum Instr {
     XorRegMemAbs16 { reg: X86Reg16, addr: u16 },
     AndRegMemAbs16 { reg: X86Reg16, addr: u16 },
     JzRel8 { disp: i8, target: u16 },
+    JneRel8 { disp: i8, target: u16 },
+    JcxzRel8 { disp: i8, target: u16 },
+    LoopeRel8 { disp: i8, target: u16 },
     CallRel16 { disp: i16, target: u16, return_ip: u16 },
     RetNear,
     Cli,
@@ -183,14 +186,35 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let imm = u16::from_le_bytes([bytes[i+4], bytes[i+5]]);
             Ok(DecodedInstr{offset, len:6, bytes: bytes[i..i+6].to_vec(), instr: Instr::TestMemAbsImm16{addr, imm}})
         }
-        0x74 => {
+                0x74 => {
             if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated JZ".into()}); }
             let disp = bytes[i+1] as i8;
             let next = offset.wrapping_add(2);
             let target = (next as i32 + disp as i32) as u16;
             Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::JzRel8{disp, target}})
         }
-        0xE8 => {
+        0x75 => {
+            if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated JNE".into()}); }
+            let disp = bytes[i+1] as i8;
+            let next = offset.wrapping_add(2);
+            let target = (next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::JneRel8{disp, target}})
+        }
+        0xE3 => {
+            if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated JCXZ".into()}); }
+            let disp = bytes[i+1] as i8;
+            let next = offset.wrapping_add(2);
+            let target = (next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::JcxzRel8{disp, target}})
+        }
+        0xE1 => {
+            if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated LOOPE".into()}); }
+            let disp = bytes[i+1] as i8;
+            let next = offset.wrapping_add(2);
+            let target = (next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::LoopeRel8{disp, target}})
+        }
+0xE8 => {
             if i + 3 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated CALL".into()}); }
             let disp = i16::from_le_bytes([bytes[i+1], bytes[i+2]]);
             let next = offset.wrapping_add(3);
@@ -229,7 +253,8 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let modrm=bytes[i+1]; let modb=(modrm>>6)&3; let reg=reg8_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
             let rm=reg8_from_code(modrm&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad rm".into()})?;
             if modb!=0b11 { return Err(DecodeError{offset,byte:b0,reason:format!("unsupported 84 modrm 0x{modrm:02X}")}); }
-            Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::TestReg8Reg8{dst:reg,src:rm}})
+            // TEST r/m8, r8  (84 /r) => AND(rm, reg), flags only
+            Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::TestReg8Reg8{dst:rm,src:reg}})
         }
         0xF6 => {
             if i+2>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated F6".into()}); }

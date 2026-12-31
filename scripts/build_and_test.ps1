@@ -51,6 +51,11 @@ if ($LASTEXITCODE -ne 0) { throw "host compile failed (io)" }
 & .\out\test_candidate_io_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (io)" }
 
+& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_79fb.c out/generated_candidate_79fb.c -o out/test_candidate_79fb_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host compile failed (79fb)" }
+& .\out\test_candidate_79fb_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (79fb)" }
+
 Write-Host "== guest runtime helper tests =="
 & $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime tests/runtime/test_guest_rt.c -o out/test_guest_rt_host.exe
 if ($LASTEXITCODE -ne 0) { throw "guest runtime host compile failed" }
@@ -94,6 +99,9 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (flags)" }
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (regs)" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_cand_io.c -o out/generated_cand_io.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (io)" }
+
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_79fb.c -o out/generated_candidate_79fb.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (79fb)" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_io.c -o out/test_guest_io.aarch64.o

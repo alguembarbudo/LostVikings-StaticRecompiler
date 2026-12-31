@@ -207,6 +207,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::Stc => { s.cf=1; ip = ins.source_offset + ins.source_len; }
             IrOp::MovRegImm16{..} | IrOp::LoadRegMem16{..} | IrOp::StoreRegMem16{..} | IrOp::MovRegReg16{..} => { panic!("generic reg16 op not supported in this tiny evaluator"); }
             IrOp::MovReg8Reg8{..} | IrOp::TestAlImm8{..} | IrOp::TestReg8Imm8{..} | IrOp::TestReg8Reg8{..} | IrOp::AndAlImm8{..} | IrOp::XorReg8Imm8{..} | IrOp::NotReg8{..} | IrOp::InAlDx | IrOp::OutDxAl => { panic!("8bit/io op not supported in this tiny evaluator"); }
+            IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} => { panic!("control-flow op not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");

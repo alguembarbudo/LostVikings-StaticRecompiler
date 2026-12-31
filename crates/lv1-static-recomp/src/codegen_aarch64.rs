@@ -27,6 +27,17 @@ impl Default for AArch64Options {
 
 // GuestState layout from runtime/guest_rt.h. Keep synchronized with that ABI.
 const OFF_AX: u32 = 0;
+#[allow(dead_code)]
+const OFF_BX: u32 = 2;
+const OFF_CX: u32 = 4;
+#[allow(dead_code)]
+const OFF_DX: u32 = 6;
+#[allow(dead_code)]
+const OFF_SI: u32 = 8;
+#[allow(dead_code)]
+const OFF_DI: u32 = 10;
+#[allow(dead_code)]
+const OFF_BP: u32 = 12;
 const OFF_SP: u32 = 14;
 const OFF_IP: u32 = 16;
 const OFF_DS: u32 = 20;
@@ -258,6 +269,32 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 let _ = writeln!(out, "    b .Lloc_{fallthrough_offset:04X}");
                 continue;
             }
+            IrOp::Jne { target_offset, fallthrough_offset } => {
+                let _ = writeln!(out, "    ldrb w10, [x19, #{}] // ZF", OFF_ZF);
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                let _ = writeln!(out, "    cbz w10, .Lloc_{target_offset:04X}");
+                let _ = writeln!(out, "    b .Lloc_{fallthrough_offset:04X}");
+                continue;
+            }
+            IrOp::Jcxz { target_offset, fallthrough_offset } => {
+                let _ = writeln!(out, "    ldrh w10, [x19, #{}] // CX", OFF_CX);
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                let _ = writeln!(out, "    cbz w10, .Lloc_{target_offset:04X}");
+                let _ = writeln!(out, "    b .Lloc_{fallthrough_offset:04X}");
+                continue;
+            }
+            IrOp::Loope { target_offset, fallthrough_offset } => {
+                let _ = writeln!(out, "    ldrh w10, [x19, #{}] // CX", OFF_CX);
+                out.push_str("    sub w10, w10, #1\n");
+                out.push_str("    uxth w10, w10\n");
+                let _ = writeln!(out, "    strh w10, [x19, #{}]", OFF_CX);
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                let _ = writeln!(out, "    cbz w10, .Lloc_{fallthrough_offset:04X}");
+                let _ = writeln!(out, "    ldrb w11, [x19, #{}] // ZF", OFF_ZF);
+                let _ = writeln!(out, "    cbnz w11, .Lloc_{target_offset:04X}");
+                let _ = writeln!(out, "    b .Lloc_{fallthrough_offset:04X}");
+                continue;
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 if !opts.allow_call_failfast_stub {
                     return Err(CodegenError {
@@ -334,7 +371,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::CallRel16{..} | IrOp::RetNear)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, ".Lloc_{end:04X}:");
