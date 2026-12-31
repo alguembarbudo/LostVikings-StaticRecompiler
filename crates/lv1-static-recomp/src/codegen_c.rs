@@ -345,6 +345,37 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::StoreMem16Al { addr } => {
                 let _ = writeln!(out, "    {{ if (!guest_write8(mem, mem_len, s->ds, 0x{addr:04X}, (uint8_t)(ax&0xFFu))) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} }}");
             }
+            IrOp::TestEaReg8 { ea, src } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let rv = match src { crate::ir::Reg8::AL=>"(uint8_t)(ax&0xFFu)", crate::ir::Reg8::AH=>"((uint8_t)(ax>>8))", crate::ir::Reg8::CL=>"(uint8_t)(s->cx&0xFFu)", crate::ir::Reg8::CH=>"((uint8_t)(s->cx>>8))", crate::ir::Reg8::DL=>"(uint8_t)(s->dx&0xFFu)", crate::ir::Reg8::DH=>"((uint8_t)(s->dx>>8))", crate::ir::Reg8::BL=>"(uint8_t)(s->bx&0xFFu)", crate::ir::Reg8::BH=>"((uint8_t)(s->bx>>8))" };
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; uint8_t v=0; if (!guest_read8(mem, mem_len, {seg}, ea, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint8_t rr=(uint8_t)(v & {rv}); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
+            IrOp::TestReg16Reg16 { dst, src } => {
+                let lv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let rv = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t rr=(uint16_t)({lv} & {rv}); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
+            IrOp::TestEaReg16 { ea, src } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let rv = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; uint16_t v=0; if (!guest_read16(mem, mem_len, {seg}, ea, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint16_t rr=(uint16_t)(v & {rv}); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
+            IrOp::TestEa16Imm16 { ea, imm } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; uint16_t v=0; if (!guest_read16(mem, mem_len, {seg}, ea, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint16_t rr=(uint16_t)(v & 0x{imm:04X}u); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
+            IrOp::TestEa8Imm8 { ea, imm } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; uint8_t v=0; if (!guest_read8(mem, mem_len, {seg}, ea, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint8_t rr=(uint8_t)(v & 0x{imm:02X}u); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
+            IrOp::NotEa16 { ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; uint16_t v=0; if (!guest_read16(mem, mem_len, {seg}, ea, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} v=(uint16_t)(~v); if (!guest_write16(mem, mem_len, {seg}, ea, v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} }}");
+            }
+            IrOp::NotEa8 { ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t ea = {ea_e}; uint8_t v=0; if (!guest_read8(mem, mem_len, {seg}, ea, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} v=(uint8_t)(~v); if (!guest_write8(mem, mem_len, {seg}, ea, v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} }}");
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");

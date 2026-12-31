@@ -65,6 +65,15 @@ pub enum IrOp {
     StoreEaImm8 { ea: Ea, imm: u8 },
     LoadAlMem16 { addr: u16 },
     StoreMem16Al { addr: u16 },
+    TestEaReg8 { ea: Ea, src: Reg8 },
+    TestReg16Reg16 { dst: Reg16, src: Reg16 },
+    TestEaReg16 { ea: Ea, src: Reg16 },
+    TestEa16Imm16 { ea: Ea, imm: u16 },
+    TestEa8Imm8 { ea: Ea, imm: u8 },
+    NotEa16 { ea: Ea },
+    NotEa8 { ea: Ea },
+
+
 
 
     CallRel16 { target_offset: u16, return_offset: u16 },
@@ -161,6 +170,9 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
                     _ => IrOp::StoreEaReg8 { ea: map_ea(ea), src: map_reg8(src) },
                 }
             },
+            Instr::TestRm8Reg8 { ea, src } => IrOp::TestEaReg8 { ea: map_ea(ea), src: map_reg8(src) },
+            Instr::TestRm16Reg16 { dst, src } => IrOp::TestReg16Reg16 { dst: map_reg(dst), src: map_reg(src) },
+            Instr::TestRm16Reg16Mem { ea, src } => IrOp::TestEaReg16 { ea: map_ea(ea), src: map_reg(src) },
             Instr::MovRm8Imm8 { rm, imm } => match rm {
                 crate::decoder::Rm8::Mem(crate::decoder::Ea16::Disp16(addr)) => IrOp::StoreImm8 { addr: *addr, imm: *imm },
                 crate::decoder::Rm8::Mem(ea) => IrOp::StoreEaImm8 { ea: map_ea(ea), imm: *imm },
@@ -202,10 +214,15 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::NotReg16 { reg } => IrOp::NotReg16 { reg: map_reg(reg) },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(reg), imm } if matches!(reg, crate::decoder::X86Reg16::AX) => IrOp::TestAxImm16 { imm: *imm },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(_), .. } => { return Err(LowerError{offset:d.offset, reason:"TEST r16,imm16 only AX supported for now".into()}); }
-            Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Mem(_), .. } => { return Err(LowerError{offset:d.offset, reason:"TEST [mem],imm16 non-disp16 EA not supported yet".into()}); }
+            Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Mem(crate::decoder::Ea16::Disp16(addr)), imm } => IrOp::TestMemImm16 { addr: *addr, imm: *imm },
+            Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Mem(ea), imm } => IrOp::TestEa16Imm16 { ea: map_ea(ea), imm: *imm },
             Instr::TestRm8Imm8 { rm: crate::decoder::Rm8::Reg(reg), imm } => IrOp::TestReg8Imm8 { reg: map_reg8(reg), imm: *imm },
             Instr::TestRm8Imm8 { rm: crate::decoder::Rm8::Mem(crate::decoder::Ea16::Disp16(addr)), imm } => IrOp::TestMem8Imm8 { addr: *addr, imm: *imm },
-            Instr::TestRm8Imm8 { rm: crate::decoder::Rm8::Mem(_), .. } => { return Err(LowerError{offset:d.offset, reason:"TEST byte ptr [ea],imm8 unsupported EA".into()}); }
+            Instr::TestRm8Imm8 { rm: crate::decoder::Rm8::Mem(ea), imm } => IrOp::TestEa8Imm8 { ea: map_ea(ea), imm: *imm },
+            Instr::NotRm8 { rm: crate::decoder::Rm8::Reg(reg) } => IrOp::NotReg8 { reg: map_reg8(reg) },
+            Instr::NotRm8 { rm: crate::decoder::Rm8::Mem(ea) } => IrOp::NotEa8 { ea: map_ea(ea) },
+            Instr::NotRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::NotReg16 { reg: map_reg(reg) },
+            Instr::NotRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::NotEa16 { ea: map_ea(ea) },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },

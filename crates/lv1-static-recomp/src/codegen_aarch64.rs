@@ -378,7 +378,9 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 continue;
             }
             IrOp::MovSregToReg16 { .. } | IrOp::MovReg16ToSreg { .. } | IrOp::ShiftReg16Imm8 { .. } | IrOp::ShiftReg16Cl { .. } | IrOp::AluReg16Imm { .. } | IrOp::AluReg8Imm { .. }
-            | IrOp::LoadReg16Ea { .. } | IrOp::StoreEaReg16 { .. } | IrOp::LoadReg8Ea { .. } | IrOp::StoreEaReg8 { .. } | IrOp::StoreEaImm16 { .. } | IrOp::StoreEaImm8 { .. } | IrOp::LoadAlMem16 { .. } | IrOp::StoreMem16Al { .. } => {
+            | IrOp::LoadReg16Ea { .. } | IrOp::StoreEaReg16 { .. } | IrOp::LoadReg8Ea { .. } | IrOp::StoreEaReg8 { .. } | IrOp::StoreEaImm16 { .. } | IrOp::StoreEaImm8 { .. } | IrOp::LoadAlMem16 { .. } | IrOp::StoreMem16Al { .. }
+            | IrOp::TestEaReg8 { .. } | IrOp::TestReg16Reg16 { .. } | IrOp::TestEaReg16 { .. }
+            | IrOp::TestEa16Imm16 { .. } | IrOp::TestEa8Imm8 { .. } | IrOp::NotEa16 { .. } | IrOp::NotEa8 { .. } => {
                 out.push_str("    // SREG/SHIFT/ALU-imm/EA (C path supported) not yet implemented in AArch64 asm emitter\n");
                 emit_irq_retired(&mut out, irq_id); irq_id += 1;
                 emit_fail(&mut out, 2);
