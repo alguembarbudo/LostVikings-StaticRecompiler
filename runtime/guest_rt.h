@@ -3,6 +3,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
+typedef struct GuestIoState GuestIoState;
+
 /*
  * Explicit 8086 real-mode state and memory helpers.
  * Physical addresses use the original 20-bit bus (A20 wrap enabled/disabled
@@ -22,6 +24,8 @@ typedef struct {
     /* Appended to preserve all existing C/AArch64 guest-state field offsets. */
     uint8_t iflag;
     uint8_t irq_shadow;
+    /* Optional scripted I/O state for IN/OUT; NULL means no I/O attached. */
+    GuestIoState *io;
 } GuestState;
 
 static inline void guest_reset(GuestState *s) {

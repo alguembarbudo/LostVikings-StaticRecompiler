@@ -281,6 +281,49 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             IrOp::Sti => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_IFLAG); let _ = writeln!(out, "    mov w9, #2\n    strb w9, [x19, #{}]", OFF_IRQ_SHADOW); }
             IrOp::Clc => { let _ = writeln!(out, "    mov w9, #0\n    strb w9, [x19, #{}]", OFF_CF); }
             IrOp::Stc => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_CF); }
+            IrOp::MovReg8Reg8 { dst, src } => {
+                // only AL/AH supported in AArch64 emitter for now
+                match src { crate::ir::Reg8::AL => out.push_str("    and w9, w22, #0xFF\n"), crate::ir::Reg8::AH => out.push_str("    lsr w9, w22, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+                match dst { crate::ir::Reg8::AL => out.push_str("    bfi w22, w9, #0, #8\n"), crate::ir::Reg8::AH => out.push_str("    bfi w22, w9, #8, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+            }
+            IrOp::TestAlImm8 { imm } => { let _ = writeln!(out, "    and w11, w22, #0xFF\n    mov w12, #0x{imm:02X}\n    and w11, w11, w12"); emit_set_flags_from_w11(&mut out); }
+            IrOp::TestReg8Imm8 { reg, imm } => {
+                match reg { crate::ir::Reg8::AL => out.push_str("    and w11, w22, #0xFF\n"), crate::ir::Reg8::AH => out.push_str("    lsr w11, w22, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+                let _ = writeln!(out, "    mov w12, #0x{imm:02X}\n    and w11, w11, w12");
+                emit_set_flags_from_w11(&mut out);
+            }
+            IrOp::TestReg8Reg8 { dst, src } => {
+                match dst { crate::ir::Reg8::AL => out.push_str("    and w11, w22, #0xFF\n"), crate::ir::Reg8::AH => out.push_str("    lsr w11, w22, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+                match src { crate::ir::Reg8::AL => out.push_str("    and w12, w22, #0xFF\n"), crate::ir::Reg8::AH => out.push_str("    lsr w12, w22, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+                out.push_str("    and w11, w11, w12\n");
+                emit_set_flags_from_w11(&mut out);
+            }
+            IrOp::AndAlImm8 { imm } => {
+                let _ = writeln!(out, "    and w9, w22, #0xFF\n    mov w12, #0x{imm:02X}\n    and w9, w9, w12\n    bfi w22, w9, #0, #8\n    mov w11, w9");
+                emit_set_flags_from_w11(&mut out);
+            }
+            IrOp::XorReg8Imm8 { reg, imm } => {
+                match reg { crate::ir::Reg8::AL => out.push_str("    and w9, w22, #0xFF\n"), crate::ir::Reg8::AH => out.push_str("    lsr w9, w22, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+                let _ = writeln!(out, "    mov w12, #0x{imm:02X}\n    eor w9, w9, w12\n    and w9, w9, #0xFF");
+                match reg { crate::ir::Reg8::AL => out.push_str("    bfi w22, w9, #0, #8\n"), crate::ir::Reg8::AH => out.push_str("    bfi w22, w9, #8, #8\n"), _ => {} }
+                out.push_str("    mov w11, w9\n");
+                emit_set_flags_from_w11(&mut out);
+            }
+            IrOp::NotReg8 { reg } => {
+                match reg { crate::ir::Reg8::AL => out.push_str("    and w9, w22, #0xFF\n    mvn w9, w9\n    and w9, w9, #0xFF\n    bfi w22, w9, #0, #8\n"), crate::ir::Reg8::AH => out.push_str("    lsr w9, w22, #8\n    mvn w9, w9\n    and w9, w9, #0xFF\n    bfi w22, w9, #8, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+            }
+            IrOp::InAlDx => {
+                out.push_str("    // IN AL,DX not yet implemented in AArch64 asm emitter (C path supported)\n");
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                emit_fail(&mut out, 2);
+                continue;
+            }
+            IrOp::OutDxAl => {
+                out.push_str("    // OUT DX,AL not yet implemented in AArch64 asm emitter (C path supported)\n");
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                emit_fail(&mut out, 2);
+                continue;
+            }
         }
         emit_irq_retired(&mut out, irq_id); irq_id += 1;
         let next = ins.source_offset.wrapping_add(ins.source_len);
@@ -298,6 +341,13 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
     }
     emit_fail(&mut out, 2);
 
+    out.push_str(".Lio_fail_generic:\n");
+    emit_store_ax(&mut out);
+    out.push_str("    neg w9, w0\n");
+    let _ = writeln!(out, "    strh w9, [x19, #{}]", OFF_ERROR_CODE);
+    out.push_str("    mov w9, #1\n");
+    let _ = writeln!(out, "    strb w9, [x19, #{}]", OFF_HALTED);
+    out.push_str("    b .Lret\n");
     out.push_str(".Lmem_fault:\n");
     emit_fail(&mut out, 2);
     out.push_str(".Lbad_args:\n");

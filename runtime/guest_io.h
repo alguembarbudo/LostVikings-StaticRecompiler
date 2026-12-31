@@ -33,7 +33,7 @@ typedef struct {
  * Caller-owned scripted trace. No allocation, wall clock, host port access,
  * or assumed analog RC timing is performed by this component.
  */
-typedef struct {
+typedef struct GuestIoState {
     const uint8_t *read_samples;
     size_t read_sample_count;
     size_t read_index;

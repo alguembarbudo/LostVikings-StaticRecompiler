@@ -2,6 +2,8 @@ use crate::decoder::{DecodedInstr, Instr, X86Reg16};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reg16 { AX, CX, DX, BX, SP, BP, SI, DI }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reg8 { AL, CL, DL, BL, AH, CH, DH, BH }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IrOp {
@@ -12,9 +14,18 @@ pub enum IrOp {
     LoadRegMem16 { reg: Reg16, addr: u16 },
     StoreRegMem16 { addr: u16, reg: Reg16 },
     MovRegReg16 { dst: Reg16, src: Reg16 },
+    MovReg8Reg8 { dst: Reg8, src: Reg8 },
     StoreImm16 { addr: u16, imm: u16 }, // *(u16*)mem[addr] = imm16
     StoreImm8 { addr: u16, imm: u8 },   // *(u8*)mem[addr] = imm8
     TestMemImm16 { addr: u16, imm: u16 }, // sets flags from mem&imm
+    TestAlImm8 { imm: u8 },
+    TestReg8Imm8 { reg: Reg8, imm: u8 },
+    TestReg8Reg8 { dst: Reg8, src: Reg8 },
+    AndAlImm8 { imm: u8 },
+    XorReg8Imm8 { reg: Reg8, imm: u8 },
+    NotReg8 { reg: Reg8 },
+    InAlDx,
+    OutDxAl,
     OrAxMem16 { addr: u16 },
     XorAxMem16 { addr: u16 },
     AndAxMem16 { addr: u16 },
@@ -61,6 +72,9 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
         let map_reg = |r: &X86Reg16| -> Reg16 {
             match r { X86Reg16::AX=>Reg16::AX, X86Reg16::CX=>Reg16::CX, X86Reg16::DX=>Reg16::DX, X86Reg16::BX=>Reg16::BX, X86Reg16::SP=>Reg16::SP, X86Reg16::BP=>Reg16::BP, X86Reg16::SI=>Reg16::SI, X86Reg16::DI=>Reg16::DI }
         };
+        let map_reg8 = |r: &crate::decoder::X86Reg8| -> Reg8 {
+            match r { crate::decoder::X86Reg8::AL=>Reg8::AL, crate::decoder::X86Reg8::CL=>Reg8::CL, crate::decoder::X86Reg8::DL=>Reg8::DL, crate::decoder::X86Reg8::BL=>Reg8::BL, crate::decoder::X86Reg8::AH=>Reg8::AH, crate::decoder::X86Reg8::CH=>Reg8::CH, crate::decoder::X86Reg8::DH=>Reg8::DH, crate::decoder::X86Reg8::BH=>Reg8::BH }
+        };
         let op = match &d.instr {
             Instr::MovRegImm16 { reg: X86Reg16::AX, imm } => IrOp::MovAxImm16(*imm),
             Instr::MovRegImm16 { reg, imm } => IrOp::MovRegImm16 { reg: map_reg(reg), imm: *imm },
@@ -69,9 +83,18 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::MovMemAbsReg16 { addr, reg: X86Reg16::AX } => IrOp::StoreAxMem16 { addr: *addr },
             Instr::MovMemAbsReg16 { addr, reg } => IrOp::StoreRegMem16 { addr: *addr, reg: map_reg(reg) },
             Instr::MovRegReg16 { dst, src } => IrOp::MovRegReg16 { dst: map_reg(dst), src: map_reg(src) },
+            Instr::MovReg8Reg8 { dst, src } => IrOp::MovReg8Reg8 { dst: map_reg8(dst), src: map_reg8(src) },
             Instr::MovMemAbsImm16 { addr, imm } => IrOp::StoreImm16 { addr: *addr, imm: *imm },
             Instr::MovMemAbsImm8 { addr, imm } => IrOp::StoreImm8 { addr: *addr, imm: *imm },
             Instr::TestMemAbsImm16 { addr, imm } => IrOp::TestMemImm16 { addr: *addr, imm: *imm },
+            Instr::TestAlImm8 { imm } => IrOp::TestAlImm8 { imm: *imm },
+            Instr::TestReg8Imm8 { reg, imm } => IrOp::TestReg8Imm8 { reg: map_reg8(reg), imm: *imm },
+            Instr::TestReg8Reg8 { dst, src } => IrOp::TestReg8Reg8 { dst: map_reg8(dst), src: map_reg8(src) },
+            Instr::AndAlImm8 { imm } => IrOp::AndAlImm8 { imm: *imm },
+            Instr::XorReg8Imm8 { reg, imm } => IrOp::XorReg8Imm8 { reg: map_reg8(reg), imm: *imm },
+            Instr::NotReg8 { reg } => IrOp::NotReg8 { reg: map_reg8(reg) },
+            Instr::InAlDx => IrOp::InAlDx,
+            Instr::OutDxAl => IrOp::OutDxAl,
             Instr::OrRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::OrAxMem16 { addr: *addr },
             Instr::XorRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::XorAxMem16 { addr: *addr },
             Instr::AndRegMemAbs16 { reg: X86Reg16::AX, addr } => IrOp::AndAxMem16 { addr: *addr },

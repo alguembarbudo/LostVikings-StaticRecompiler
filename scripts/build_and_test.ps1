@@ -20,6 +20,7 @@ cargo run -q -p lv1-static-recomp -- emit-c --candidate-j | Set-Content -Encodin
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-k | Set-Content -Encoding UTF8 out/generated_candidate_k.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "F8 F9 FA FB C3" --start 0x0100 --end 0x0104 --name candidate_flags | Set-Content -Encoding UTF8 out/generated_candidate_flags.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 8B 0E AA 00 89 0E AC 00 8B D9 8B C3 C3" --start 0x100 --end 0x10F --name cand_regs | Set-Content -Encoding UTF8 out/generated_cand_regs.c
+cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 B8 AA 00 EE EC C3" --start 0x100 --end 0x108 --name cand_io | Set-Content -Encoding UTF8 out/generated_cand_io.c
 
 Write-Host "== host compile+run differential =="
 $mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
@@ -45,6 +46,10 @@ if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (flags/irq hook
 if ($LASTEXITCODE -ne 0) { throw "host compile failed (regs)" }
 & .\out\test_candidate_regs_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (regs)" }
+& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_io.c out/generated_cand_io.c -o out/test_candidate_io_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host compile failed (io)" }
+& .\out\test_candidate_io_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (io)" }
 
 Write-Host "== guest runtime helper tests =="
 & $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime tests/runtime/test_guest_rt.c -o out/test_guest_rt_host.exe
@@ -85,6 +90,10 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate 
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate K)" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_flags.c -o out/generated_candidate_flags.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (flags)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_cand_regs.c -o out/generated_cand_regs.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (regs)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_cand_io.c -o out/generated_cand_io.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (io)" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_io.c -o out/test_guest_io.aarch64.o
