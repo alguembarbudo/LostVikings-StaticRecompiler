@@ -1,0 +1,6 @@
+﻿task: minha-tarefa
+agent: ollama
+date: 2026-12-31T15:59:38.4642656-03:00
+branch: agent/ollama-minha-tarefa
+base: feat/guest-state-segmented-runtime
+scope: ...
