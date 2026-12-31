@@ -577,6 +577,61 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 continue;
             }
             IrOp::Nop => { /* no-op */ }
+            IrOp::PushImm16 { imm } => {
+                let _ = writeln!(out, "    s->sp -= 2; if(!guest_write16(mem,mem_len,s->ss,s->sp,0x{imm:04X}u)){{s->ax=ax;s->halted=1;s->error_code=2;return;}}");
+            }
+            IrOp::PushImm8 { imm } => {
+                let v = (*imm as i16) as u16;
+                let _ = writeln!(out, "    s->sp -= 2; if(!guest_write16(mem,mem_len,s->ss,s->sp,0x{v:04X}u)){{s->ax=ax;s->halted=1;s->error_code=2;return;}}");
+            }
+            IrOp::PopRm16Reg { reg } => {
+                let dst = match reg { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} s->sp += 2; {dst}=v; }}");
+            }
+            IrOp::PopRm16Mem { ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} s->sp += 2; if(!guest_write16(mem,mem_len,{seg},{ea_e},v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }}");
+            }
+            IrOp::Loop { target_offset, fallthrough_offset } => {
+                out.push_str("    s->cx = (uint16_t)(s->cx - 1);\n    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if (s->cx != 0) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
+            IrOp::InAlImm8 { imm } => {
+                let _ = writeln!(out, "    {{ uint8_t v=0; if(!guest_io_read8(s,0x{imm:02X}u,&v)){{s->ax=ax;return;}} ax=(uint16_t)((ax&0xFF00u)|v); }}");
+            }
+            IrOp::InAxImm8 { imm } => {
+                let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_io_read16(s,0x{imm:02X}u,&v)){{s->ax=ax;return;}} ax=v; }}");
+            }
+            IrOp::InAxDx => {
+                out.push_str("    { uint16_t v=0; if(!guest_io_read16(s,s->dx,&v)){s->ax=ax;return;} ax=v; }\n");
+            }
+            IrOp::OutImm8Al { imm } => {
+                let _ = writeln!(out, "    if(!guest_io_write8(s,0x{imm:02X}u,(uint8_t)(ax&0xFFu))){{s->ax=ax;return;}}");
+            }
+            IrOp::OutImm8Ax { imm } => {
+                let _ = writeln!(out, "    if(!guest_io_write16(s,0x{imm:02X}u,ax)){{s->ax=ax;return;}}");
+            }
+            IrOp::OutDxAx => {
+                out.push_str("    if(!guest_io_write16(s,s->dx,ax)){s->ax=ax;return;}\n");
+            }
+            IrOp::XchgReg8Reg8 { dst, src } => {
+                let get = |r:&crate::ir::Reg8| match r { crate::ir::Reg8::AL=>"ax&0xFFu".to_string(), crate::ir::Reg8::AH=>"(ax>>8)&0xFFu".to_string(), crate::ir::Reg8::CL=>"s->cx&0xFFu".to_string(), crate::ir::Reg8::CH=>"(s->cx>>8)&0xFFu".to_string(), crate::ir::Reg8::DL=>"s->dx&0xFFu".to_string(), crate::ir::Reg8::DH=>"(s->dx>>8)&0xFFu".to_string(), crate::ir::Reg8::BL=>"s->bx&0xFFu".to_string(), crate::ir::Reg8::BH=>"(s->bx>>8)&0xFFu".to_string() };
+                let set = |r:&crate::ir::Reg8, v:&str| match r { crate::ir::Reg8::AL=>format!("ax=(uint16_t)((ax&0xFF00u)|({v}));"), crate::ir::Reg8::AH=>format!("ax=(uint16_t)((ax&0x00FFu)|(({v})<<8));"), crate::ir::Reg8::CL=>format!("s->cx=(uint16_t)((s->cx&0xFF00u)|({v}));"), crate::ir::Reg8::CH=>format!("s->cx=(uint16_t)((s->cx&0x00FFu)|(({v})<<8));"), crate::ir::Reg8::DL=>format!("s->dx=(uint16_t)((s->dx&0xFF00u)|({v}));"), crate::ir::Reg8::DH=>format!("s->dx=(uint16_t)((s->dx&0x00FFu)|(({v})<<8));"), crate::ir::Reg8::BL=>format!("s->bx=(uint16_t)((s->bx&0xFF00u)|({v}));"), crate::ir::Reg8::BH=>format!("s->bx=(uint16_t)((s->bx&0x00FFu)|(({v})<<8));") };
+                let a=get(dst); let b=get(src);
+                let _ = writeln!(out, "    {{ uint8_t ta=(uint8_t)({a}); uint8_t tb=(uint8_t)({b}); {} {} }}", set(dst,"tb"), set(src,"ta"));
+            }
+            IrOp::XchgEa8Reg8 { ea, reg } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let get = match reg { crate::ir::Reg8::AL=>"ax&0xFFu", crate::ir::Reg8::AH=>"(ax>>8)&0xFFu", crate::ir::Reg8::CL=>"s->cx&0xFFu", crate::ir::Reg8::CH=>"(s->cx>>8)&0xFFu", crate::ir::Reg8::DL=>"s->dx&0xFFu", crate::ir::Reg8::DH=>"(s->dx>>8)&0xFFu", crate::ir::Reg8::BL=>"s->bx&0xFFu", crate::ir::Reg8::BH=>"(s->bx>>8)&0xFFu" };
+                let set = match reg { crate::ir::Reg8::AL=>"ax=(uint16_t)((ax&0xFF00u)|m);", crate::ir::Reg8::AH=>"ax=(uint16_t)((ax&0x00FFu)|((uint16_t)m<<8));", crate::ir::Reg8::CL=>"s->cx=(uint16_t)((s->cx&0xFF00u)|m);", crate::ir::Reg8::CH=>"s->cx=(uint16_t)((s->cx&0x00FFu)|((uint16_t)m<<8));", crate::ir::Reg8::DL=>"s->dx=(uint16_t)((s->dx&0xFF00u)|m);", crate::ir::Reg8::DH=>"s->dx=(uint16_t)((s->dx&0x00FFu)|((uint16_t)m<<8));", crate::ir::Reg8::BL=>"s->bx=(uint16_t)((s->bx&0xFF00u)|m);", crate::ir::Reg8::BH=>"s->bx=(uint16_t)((s->bx&0x00FFu)|((uint16_t)m<<8));" };
+                let _ = writeln!(out, "    {{ uint16_t ea={ea_e}; uint8_t m=0; if(!guest_read8(mem,mem_len,{seg},ea,&m)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t r=(uint8_t)({get}); if(!guest_write8(mem,mem_len,{seg},ea,r)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {set} }}");
+            }
+            IrOp::Unsupported { name } => {
+                let _ = writeln!(out, "    // {name} not modeled");
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00EE; return;\n");
+                continue;
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
@@ -603,7 +658,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..})
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..})
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

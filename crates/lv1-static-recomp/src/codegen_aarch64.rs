@@ -391,6 +391,15 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 continue;
             }
             IrOp::Nop => { /* no-op */ }
+            IrOp::PushImm16{..} | IrOp::PushImm8{..} | IrOp::PopRm16Reg{..} | IrOp::PopRm16Mem{..} | IrOp::Loop{..}
+            | IrOp::InAxDx | IrOp::OutDxAx | IrOp::InAlImm8{..} | IrOp::InAxImm8{..} | IrOp::OutImm8Al{..} | IrOp::OutImm8Ax{..}
+            | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..}
+            | IrOp::Unsupported { .. } => {
+                out.push_str("    // unsupported op (C path supported/fail-closed)\n");
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                emit_fail(&mut out, 2);
+                continue;
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 if !opts.allow_call_failfast_stub {
                     return Err(CodegenError {
@@ -467,7 +476,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..})
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..})
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, ".Lloc_{end:04X}:");

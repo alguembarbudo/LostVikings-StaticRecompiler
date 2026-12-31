@@ -223,6 +223,10 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::StringOp{..} => { panic!("string op not supported in this tiny evaluator"); }
             IrOp::SegOverride{..} => { panic!("seg override not supported in this tiny evaluator"); }
             IrOp::Nop => {}
+            IrOp::PushImm16{..} | IrOp::PushImm8{..} | IrOp::PopRm16Reg{..} | IrOp::PopRm16Mem{..} | IrOp::Loop{..}
+            | IrOp::InAxDx | IrOp::OutDxAx | IrOp::InAlImm8{..} | IrOp::InAxImm8{..} | IrOp::OutImm8Al{..} | IrOp::OutImm8Ax{..}
+            | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..} => { panic!("unsupported op in tiny evaluator"); }
+            IrOp::Unsupported{name} => { panic!("unsupported op in tiny evaluator: {name}"); }
         }
     }
     panic!("did not halt");
