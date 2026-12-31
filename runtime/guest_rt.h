@@ -19,6 +19,9 @@ typedef struct {
     uint8_t af_defined;
     uint8_t halted;
     uint16_t error_code;
+    /* Appended to preserve all existing C/AArch64 guest-state field offsets. */
+    uint8_t iflag;
+    uint8_t irq_shadow;
 } GuestState;
 
 static inline void guest_reset(GuestState *s) {
