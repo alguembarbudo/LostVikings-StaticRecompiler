@@ -83,6 +83,8 @@ pub enum Instr {
     Cld,
     Std,
     LeaReg16Ea { dst: X86Reg16, ea: Ea16 },
+    SegOverride { seg: u8, inner: Box<Instr> }, // 26=ES,2E=CS,36=SS,3E=DS
+
     JccNear16 { cond: u8, disp: i16, target: u16 }, // 0F 80..8F
     Movsb, Movsw, Stosb, Stosw, Lodsb, Lodsw, Scasb, Scasw,
     RepStosb, RepStosw, RepMovsb, RepMovsw,
@@ -430,6 +432,14 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             if i+2>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV r8,imm8".into()}); }
             let reg = reg8_from_code(b0 - 0xB0).ok_or_else(|| DecodeError{offset, byte:b0, reason:"bad reg".into()})?;
             Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::MovReg8Imm8{reg, imm: bytes[i+1]}})
+        }
+        0x26 | 0x2E | 0x36 | 0x3E => {
+            // segment override prefix - decode inner instruction
+            if i+1 >= bytes.len() { return Err(DecodeError{offset,byte:b0,reason:"truncated segment override".into()}); }
+            let inner = decode_one(bytes, (offset as usize + 1) as u16)?;
+            let mut b = vec![b0];
+            b.extend_from_slice(&inner.bytes);
+            return Ok(DecodedInstr{offset, len: 1 + inner.len, bytes: b, instr: Instr::SegOverride{seg:b0, inner: Box::new(inner.instr)}});
         }
         0x06 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::PushSeg{seg:0}}),
         0x0E => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::PushSeg{seg:1}}),

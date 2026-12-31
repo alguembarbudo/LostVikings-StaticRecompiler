@@ -221,6 +221,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::LeaReg16Ea{..} => { panic!("lea not supported in this tiny evaluator"); }
             IrOp::Jcc{..} => { panic!("jcc not supported in this tiny evaluator"); }
             IrOp::StringOp{..} => { panic!("string op not supported in this tiny evaluator"); }
+            IrOp::SegOverride{..} => { panic!("seg override not supported in this tiny evaluator"); }
         }
     }
     panic!("did not halt");
