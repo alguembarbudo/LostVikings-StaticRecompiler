@@ -14,6 +14,10 @@ pub enum IrOp {
     Jz { target_offset: u16, fallthrough_offset: u16 },
     CallRel16 { target_offset: u16, return_offset: u16 },
     RetNear,
+    Cli,
+    Sti,
+    Clc,
+    Stc,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +64,10 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::JzRel8 { target, .. } => IrOp::Jz { target_offset: *target, fallthrough_offset: d.offset.wrapping_add(d.len) },
             Instr::CallRel16 { target, return_ip, .. } => IrOp::CallRel16 { target_offset: *target, return_offset: *return_ip },
             Instr::RetNear => IrOp::RetNear,
+            Instr::Cli => IrOp::Cli,
+            Instr::Sti => IrOp::Sti,
+            Instr::Clc => IrOp::Clc,
+            Instr::Stc => IrOp::Stc,
         };
         instrs.push(IrInstr { source_offset: d.offset, source_len: d.len, op });
     }

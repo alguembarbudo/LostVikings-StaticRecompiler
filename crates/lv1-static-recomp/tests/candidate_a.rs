@@ -201,6 +201,10 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::Jz{target_offset, fallthrough_offset} => { ip = if s.zf==1 { target_offset } else { fallthrough_offset }; }
             IrOp::CallRel16{..} => { s.halted=true; s.error=1; return; }
             IrOp::RetNear => { let ret=s.rd16(s.sp); s.sp = s.sp.wrapping_add(2); s.ip=ret; s.halted=true; s.error=0; return; }
+            IrOp::Cli => { /* iflag=0 */ ip = ins.source_offset + ins.source_len; }
+            IrOp::Sti => { /* iflag=1, shadow */ ip = ins.source_offset + ins.source_len; }
+            IrOp::Clc => { s.cf=0; ip = ins.source_offset + ins.source_len; }
+            IrOp::Stc => { s.cf=1; ip = ins.source_offset + ins.source_len; }
         }
     }
     panic!("did not halt");

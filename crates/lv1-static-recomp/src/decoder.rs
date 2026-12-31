@@ -19,6 +19,10 @@ pub enum Instr {
     JzRel8 { disp: i8, target: u16 },
     CallRel16 { disp: i16, target: u16, return_ip: u16 },
     RetNear,
+    Cli,
+    Sti,
+    Clc,
+    Stc,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +134,10 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0xC3 => {
             Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::RetNear})
         }
+        0xFA => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Cli}),
+        0xFB => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Sti}),
+        0xF8 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Clc}),
+        0xF9 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Stc}),
         _ => Err(DecodeError{offset, byte:b0, reason:format!("unsupported opcode 0x{b0:02X}")}),
     }
 }

@@ -18,6 +18,7 @@ cargo run -q -p lv1-static-recomp -- emit-c --candidate-h | Set-Content -Encodin
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-i | Set-Content -Encoding UTF8 out/generated_candidate_i.c
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-j | Set-Content -Encoding UTF8 out/generated_candidate_j.c
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-k | Set-Content -Encoding UTF8 out/generated_candidate_k.c
+cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "F8 F9 FA FB C3" --start 0x0100 --end 0x0104 --name candidate_flags | Set-Content -Encoding UTF8 out/generated_candidate_flags.c
 
 Write-Host "== host compile+run differential =="
 $mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
@@ -35,6 +36,10 @@ if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (candidate B)" 
 if ($LASTEXITCODE -ne 0) { throw "host compile failed (pure init candidates)" }
 & .\out\test_candidate_pure_init_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (pure init candidates)" }
+& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_flags.c out/generated_candidate_flags.c -o out/test_candidate_flags_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host compile failed (flags/irq hook)" }
+& .\out\test_candidate_flags_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (flags/irq hook)" }
 
 Write-Host "== guest runtime helper tests =="
 & $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime tests/runtime/test_guest_rt.c -o out/test_guest_rt_host.exe
@@ -73,6 +78,8 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate 
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate J)" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_k.c -o out/generated_candidate_k.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate K)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_flags.c -o out/generated_candidate_flags.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (flags)" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_io.c -o out/test_guest_io.aarch64.o

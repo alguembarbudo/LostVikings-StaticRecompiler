@@ -49,7 +49,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
     let mut out = String::new();
     out.push_str("// AOT-generated C for LV1 Candidate A; memory uses real-mode DS:offset.\n");
     out.push_str("// GuestState layout and segmented memory helpers come from runtime/guest_rt.h.\n");
-    out.push_str("#include <stdint.h>\n#include <stddef.h>\n#include \"guest_rt.h\"\n\n");
+    out.push_str("#include <stdint.h>\n#include <stddef.h>\n#include \"guest_rt.h\"\n#include \"guest_irq.h\"\n\n");
     let _ = writeln!(out, "void {}(GuestState* s, uint8_t* mem, size_t mem_len) {{", opts.function_name);
     out.push_str("    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }\n");
     out.push_str("    uint16_t ax = s->ax;\n");
@@ -86,21 +86,29 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 out.push_str("      s->cf=0; s->of=0; s->af_defined=0; }\n");
             }
             IrOp::Jz { target_offset, fallthrough_offset } => {
+                out.push_str("    guest_irq_instruction_retired(s);\n");
                 let _ = writeln!(out, "    if (s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
                 continue;
             }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
+                out.push_str("    guest_irq_instruction_retired(s);\n");
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=1; return;\n");
                 continue;
             }
             IrOp::RetNear => {
                 out.push_str("    s->ax=ax;\n");
                 out.push_str("    if (!guest_ret_near(s, mem, mem_len)) return;\n");
+                out.push_str("    guest_irq_instruction_retired(s);\n");
                 out.push_str("    return;\n");
                 continue;
             }
+            IrOp::Cli => { out.push_str("    guest_irq_cli(s);\n"); }
+            IrOp::Sti => { out.push_str("    guest_irq_sti(s);\n"); }
+            IrOp::Clc => { out.push_str("    s->cf=0;\n"); }
+            IrOp::Stc => { out.push_str("    s->cf=1;\n"); }
         }
+        out.push_str("    guest_irq_instruction_retired(s);\n");
         let next = ins.source_offset.wrapping_add(ins.source_len);
         let _ = writeln!(out, "    goto loc_{next:04X};");
     }

@@ -39,6 +39,8 @@ const OFF_OF: u32 = 30;
 const OFF_AF_DEFINED: u32 = 32;
 const OFF_HALTED: u32 = 33;
 const OFF_ERROR_CODE: u32 = 34;
+const OFF_IFLAG: u32 = 36;
+const OFF_IRQ_SHADOW: u32 = 37;
 
 // AAPCS64 function-local register contract:
 // x19 = GuestState*, x20 = guest memory base, x21 = guest_mem_len,
@@ -52,6 +54,15 @@ fn emit_store_ax(out: &mut String) {
 fn emit_store_ip(out: &mut String, ip: u16) {
     let _ = writeln!(out, "    mov w9, #0x{ip:04X}");
     let _ = writeln!(out, "    strh w9, [x19, #{}]", OFF_IP);
+}
+
+fn emit_irq_retired(out: &mut String, label_id: u32) {
+    let _ = writeln!(out, "    ldrb w9, [x19, #{}] // irq_shadow", OFF_IRQ_SHADOW);
+    let _ = writeln!(out, "    cbz w9, .Lirq_done_{label_id}");
+    out.push_str("    sub w9, w9, #1
+");
+    let _ = writeln!(out, "    strb w9, [x19, #{}]", OFF_IRQ_SHADOW);
+    let _ = writeln!(out, ".Lirq_done_{label_id}:");
 }
 fn emit_fail(out: &mut String, code: u16) {
     emit_store_ax(out);
@@ -174,6 +185,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
     emit_load_ax(&mut out);
     let _ = writeln!(out, "    b .Lloc_{:04X}", opts.entry_offset);
 
+    let mut irq_id: u32 = 0;
     for ins in &program.instrs {
         let _ = writeln!(out, ".Lloc_{:04X}:", ins.source_offset);
         emit_store_ip(&mut out, ins.source_offset);
@@ -206,14 +218,13 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 emit_set_flags_from_w11(&mut out);
             }
             IrOp::Jz { target_offset, fallthrough_offset } => {
-                let _ = writeln!(out, "    ldrb w9, [x19, #{}] // ZF", OFF_ZF);
-                let _ = writeln!(out, "    cbnz w9, .Lloc_{target_offset:04X}");
+                let _ = writeln!(out, "    ldrb w10, [x19, #{}] // ZF", OFF_ZF);
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                let _ = writeln!(out, "    cbnz w10, .Lloc_{target_offset:04X}");
                 let _ = writeln!(out, "    b .Lloc_{fallthrough_offset:04X}");
                 continue;
             }
             IrOp::CallRel16 { target_offset, return_offset } => {
-                // When allow_call_failfast_stub is false, we should fail fast because
-                // the callee contract is unresolved. This is intentional for testing/debugging.
                 if !opts.allow_call_failfast_stub {
                     return Err(CodegenError {
                         reason: format!(
@@ -222,16 +233,22 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                         ),
                     });
                 }
-                // Explicit harness-only stub. It does not emulate or execute the callee.
                 let _ = writeln!(out, "    // BLOCKED CALL: unresolved call to 0x{target_offset:04X} (return 0x{return_offset:04X})");
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
                 emit_fail(&mut out, 1);
                 continue;
             }
             IrOp::RetNear => {
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
                 emit_ret_near(&mut out);
                 continue;
             }
+            IrOp::Cli => { let _ = writeln!(out, "    mov w9, #0\n    strb w9, [x19, #{}]", OFF_IFLAG); }
+            IrOp::Sti => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_IFLAG); let _ = writeln!(out, "    mov w9, #2\n    strb w9, [x19, #{}]", OFF_IRQ_SHADOW); }
+            IrOp::Clc => { let _ = writeln!(out, "    mov w9, #0\n    strb w9, [x19, #{}]", OFF_CF); }
+            IrOp::Stc => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_CF); }
         }
+        emit_irq_retired(&mut out, irq_id); irq_id += 1;
         let next = ins.source_offset.wrapping_add(ins.source_len);
         let _ = writeln!(out, "    b .Lloc_{next:04X}");
     }
