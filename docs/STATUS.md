@@ -1,22 +1,22 @@
-﻿# Status (execução)
+# Status (execu??o)
 
-## Atual — integração `feat/guest-state-segmented-runtime` / PR #3
-- Runtime guest segmentado (`GuestState` + helpers de memória real-mode 20-bit) integrado ao codegen C e ao emitter AArch64.
-- `CALL rel16` para `0x2EF8` continua **bloqueado por padrão** (fail-fast); `allow_call_failfast_stub` gera apenas caminho bloqueado de harness.
-- Contrato estático do callee `0x2EF8` + golden/verificador independente confirma `IN/OUT` porta `0x201`, `CLI/STI/STC`, nested call `0x79FB` e acessos DS. O modelo completo de hardware/temporização/IRQ continua não implementado.
-- **Protótipo isolado em branch separada**: `feat/port201-device-runtime` adiciona trace scripted em `runtime/guest_io.h`, IF + interrupt shadow em `runtime/guest_irq.h`, campos anexados em `GuestState` sem deslocar offsets antigos, e `tests/runtime/test_guest_io.c`. Ainda não integrado ao PR #3, IR ou codegen.
-- Contrato de entrada/saída do caminho ZF==1 do Candidate A documentado e testado (`docs/CANDIDATE_A_INPUT_CONTRACT.md`).
-- Golden decode independente + verificador Python; mapa MZ/relocação + evidência de DGROUP; auditoria DS init-chain **parcial/forte**, com prova total pendente para far-callees/callbacks/IRQ.
+## Atual ? branch `feat/guest-state-segmented-runtime` / PR #3
+- Runtime guest segmentado (`GuestState` + helpers de mem?ria real-mode 20-bit) integrado ao codegen C e ao emitter AArch64.
+- `CALL rel16` para `0x2EF8` continua **bloqueado por padr?o** (fail-fast); `allow_call_failfast_stub` gera apenas caminho bloqueado de harness.
+- Contrato est?tico do callee `0x2EF8` + golden/verificador independente (`docs/CALLEE_CONTRACT_LV1_0x2EF8.md`, `docs/CALL_CONTRACT_PORT_0x201.md`, `scripts/verify_lv1_call_2ef8_port201.py`, `tests/golden/lv1_call_2ef8_port201.json`): confirma `IN/OUT` porta `0x201`, `CLI/STI/STC`, nested call `0x79FB` e acessos DS. Modelo completo de hardware/temporiza??o/IRQ continua n?o implementado.
+- **Fase 1 runtime port 0x201 (isolada, sem codegen/IR)** integrada no PR #3: `runtime/guest_io.h` (trace scripted de `IN`/`OUT` porta `0x201`, verifica??o de sequ?ncia, fail-closed), `runtime/guest_irq.h` (`CLI`/`STI` + shadow por aposentadoria de instru??o), `GuestState.iflag/irq_shadow` anexados ap?s `error_code` (offsets antigos preservados; `iflag=36`, `irq_shadow=37`), `tests/runtime/test_guest_io.c`.
+- Contrato de entrada/sa?da do caminho ZF==1 do Candidate A documentado e testado (`docs/CANDIDATE_A_INPUT_CONTRACT.md`).
+- Golden decode independente + verificador Python; mapa MZ/reloca??o + evid?ncia de DGROUP.
+- Auditoria DS init-chain (`docs/DS_INIT_AUDIT_LV1.md`, verificador/golden): **conclus?o parcial/forte** ? DS estabelecido por `0x2948`; corpos init escaneados sem muta??o de DS; janela `0x0BAD:*` (`0xBAD0..0xCAD0`) com push/pop DS balanceado. Prova total pendente para paths/callbacks/IRQ.
 
-## Validação
+## Valida??o
 
-- Baseline anteriormente reportada pelo mantenedor: `cargo test` 14/14 e `scripts/build_and_test.ps1` com `LV1_EXE` -> `ALL TESTS PASS`, incluindo `DS_INIT_AUDIT_PASS` e `PORT201_CONTRACT_PASS`.
-- Novo teste de runtime scripted foi executado neste trabalho num harness C isolado com GCC e Clang (incluindo GCC ASan/UBSan); não foi executado o pipeline PowerShell do repositório nem a compilação devkitA64 nesta sessão.
+- `cargo test`: 14/14 (`candidate_a`).
+- `scripts/build_and_test.ps1` com `LV1_EXE` (exe real, read-only): `ALL TESTS PASS`, `GUEST_RUNTIME_TESTS_PASS`, `GUEST_IO_TESTS_PASS` (host), `AARCH64_OBJECTS_OK` (inclui `test_guest_io.aarch64.o`), `GOLDEN_DECODE_PASS`, `MZ_MAP_PASS`, `DS_INIT_AUDIT_PASS`, `PORT201_CONTRACT_PASS`.
 
-## Limitações e pendências
+## Limita??es e pend?ncias
 
-- Não há perfil de descarga RC, contador de ciclos de CPU, PIC/IRQ pendente ou entrega efetiva de interrupções.
-- Helpers scripted não estão ligados ao IR/codegen nem às rotinas `0x79FB`/`0x2EF8`.
-- Sem empacotamento NRO/Switch; compilação de objetos AArch64 não equivale a link/runtime completo.
-- `DS` no callsite tem evidência forte mas parcial; far-callees/callbacks/IRQ continuam sem prova total.
-- `main` permanece intocada; nenhum executável original, ROM, DAT ou binário gerado é versionado.
+- N?o h? perfil de descarga RC, contador de ciclos de CPU, PIC/IRQ pendente ou entrega efetiva de interrup??es.
+- Helpers scripted n?o est?o ligados ao IR/codegen nem ?s rotinas `0x79FB`/`0x2EF8`; `CALL 0x2EF8` segue fail-fast.
+- `DS` no callsite tem evid?ncia forte mas parcial (far-callee/IRQ/path proof total pendente).
+- Sem empacotamento NRO/Switch; `main` intocada; nenhum execut?vel original/ROM/DAT/bin?rio gerado versionado.
