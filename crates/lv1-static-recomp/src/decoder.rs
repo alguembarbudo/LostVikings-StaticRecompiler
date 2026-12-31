@@ -108,6 +108,7 @@ pub enum Instr {
     MovzxReg16Rm16 { dst: X86Reg16, rm: Rm16 },
     Les { dst: X86Reg16, rm: Rm16 },
     Lds { dst: X86Reg16, rm: Rm16 },
+    UnsupportedOp { name: &'static str },
 
 
     JccNear16 { cond: u8, disp: i16, target: u16 }, // 0F 80..8F
@@ -462,7 +463,32 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let reg = reg8_from_code(b0 - 0xB0).ok_or_else(|| DecodeError{offset, byte:b0, reason:"bad reg".into()})?;
             Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::MovReg8Imm8{reg, imm: bytes[i+1]}})
         }
-        0x66 => { return Err(DecodeError{offset,byte:b0,reason:"unsupported operand-size prefix 0x66".into()}); }
+        0x66 => {
+            // 32-bit operand-size prefix: decode length for discovery, fail-closed semantics.
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 66 prefix".into()});}
+            let b1 = bytes[i+1];
+            let (len, name): (u16, &'static str) = match b1 {
+                0xA5 => (2, "MOVSD"), 0xA7 => (2, "CMPSD"), 0xAB => (2, "STOSD"), 0xAF => (2, "SCASD"), 0xA3 => (6, "MOV moffs32,EAX"), 0xA1 => (6, "MOV EAX,moffs32"),
+                0x40..=0x4F => (2, "INC/DEC r32"), 0x50..=0x57 => (2, "PUSH r32"), 0x58..=0x5F => (2, "POP r32"),
+                0x90 => (2, "NOP(66)"), 0x98 => (2, "CWDE"), 0x99 => (2, "CDQ"),
+                0xB8..=0xBF => (6, "MOV r32,imm32"),
+                0xC7 => { let modrm=bytes[i+2]; let (_rm,l)=decode_rm16(bytes,i+1,modrm)?; ((1+l+4) as u16, "MOV r/m32,imm32") }
+                0x81 => { let modrm=bytes[i+2]; let (_rm,l)=decode_rm16(bytes,i+1,modrm)?; ((1+l+4) as u16, "ALU r/m32,imm32") }
+                0x83 => { let modrm=bytes[i+2]; let (_rm,l)=decode_rm16(bytes,i+1,modrm)?; ((1+l+1) as u16, "ALU r/m32,imm8") }
+                0xF7 => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 66 F7".into()});}
+                    let modrm=bytes[i+2]; let op=(modrm>>3)&7; let (_rm,l)=decode_rm16(bytes,i+1,modrm)?; 
+                    let extra = if op==0 { 4 } else { 0 };
+                    ((1+l+extra) as u16, "F7 32-bit")
+                }
+                0x8B|0x89|0x01|0x03|0x09|0x0B|0x11|0x13|0x19|0x1B|0x21|0x23|0x25|0x29|0x2B|0x31|0x33|0x39|0x3B|0x85|0x87|0x8D|0x8F|0xC1|0xD1|0xD3|0xFF => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 66 modrm".into()});}
+                    let modrm=bytes[i+2]; let (_rm,l)=decode_rm16(bytes,i+1,modrm)?; ((1+l) as u16, "32-bit modrm op")
+                }
+                _ => return Err(DecodeError{offset,byte:b0,reason:format!("unsupported operand-size prefix 0x66 {:02X}", b1)}),
+            };
+            return Ok(DecodedInstr{offset,len,bytes:bytes[i..i+len as usize].to_vec(),instr:Instr::UnsupportedOp{name}});
+        }
         0x26 | 0x2E | 0x36 | 0x3E | 0x64 | 0x65 => {
             // segment override prefix - decode inner instruction
             if i+1 >= bytes.len() { return Err(DecodeError{offset,byte:b0,reason:"truncated segment override".into()}); }
@@ -728,6 +754,16 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
                 0xAB => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepStosw}),
                 0xA4 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepMovsb}),
                 0xA5 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepMovsw}),
+                0x66 => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated F3 66 prefix".into()});}
+                    match bytes[i+2] {
+                        0xAB => Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::UnsupportedOp{name:"REP STOSD"}}),
+                        0xA5 => Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::UnsupportedOp{name:"REP MOVSD"}}),
+                        0xAF => Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::UnsupportedOp{name:"REP SCASD"}}),
+                        0xA7 => Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::UnsupportedOp{name:"REP CMPSD"}}),
+                        b2 => Err(DecodeError{offset,byte:b0,reason:format!("unsupported REP prefix 0xF3 66 {:02X}", b2)}),
+                    }
+                }
                 b1 => Err(DecodeError{offset,byte:b0,reason:format!("unsupported REP prefix 0xF3 {:02X}", b1)}),
             }
         }

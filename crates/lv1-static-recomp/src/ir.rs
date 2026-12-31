@@ -376,6 +376,7 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::MovzxReg16Rm16 { dst, rm: crate::decoder::Rm16::Mem(ea) } => IrOp::MovzxReg16Rm16Mem { dst: map_reg(dst), ea: map_ea(ea) },
             Instr::Les { .. } => IrOp::Unsupported { name: "LES" },
             Instr::Lds { .. } => IrOp::Unsupported { name: "LDS" },
+            Instr::UnsupportedOp { name } => IrOp::Unsupported { name },
             Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::UnaryReg16 { op:*op, reg: map_reg(reg) },
             Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Mem(ea) } => IrOp::UnaryEa16 { op:*op, ea: map_ea(ea) },
             Instr::UnaryRm8 { op, rm: crate::decoder::Rm8::Reg(reg) } => IrOp::UnaryReg8 { op:*op, reg: map_reg8(reg) },
