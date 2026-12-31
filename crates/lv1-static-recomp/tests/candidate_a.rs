@@ -242,10 +242,12 @@ fn emit_aarch64_ret_near_wraps_ss_offset_and_sp() {
             ir::IrInstr { source_offset: 0x2000, source_len: 1, op: IrOp::RetNear },
         ],
     };
-    let asm = codegen_aarch64::generate_aarch64(
-        &program,
-        &codegen_aarch64::AArch64Options::default(),
-    ).expect("emit RET");
+    let opts = codegen_aarch64::AArch64Options {
+        entry_offset: 0x2000,
+        ..Default::default()
+    };
+    let asm = codegen_aarch64::generate_aarch64(&program, &opts).expect("emit RET");
+    assert!(asm.contains("b .Lloc_2000"));
     assert!(asm.contains("ldrh w9, [x19, #24] // SS"));
     assert!(asm.contains("ldrh w10, [x19, #14] // SP"));
     assert!(asm.contains("add w11, w10, #1"));
