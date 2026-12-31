@@ -24,6 +24,12 @@ if ($LASTEXITCODE -ne 0) { throw "guest runtime host compile failed" }
 & .\out\test_guest_rt_host.exe
 if ($LASTEXITCODE -ne 0) { throw "guest runtime tests failed" }
 
+Write-Host "== scripted I/O and interrupt helper tests =="
+& $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime tests/runtime/test_guest_io.c -o out/test_guest_io_host.exe
+if ($LASTEXITCODE -ne 0) { throw "guest I/O helper host compile failed" }
+& .\out\test_guest_io_host.exe
+if ($LASTEXITCODE -ne 0) { throw "guest I/O helper tests failed" }
+
 Write-Host "== aarch64 compile (objects only) =="
 $a64 = "C:\devkitPro\devkitA64\bin\aarch64-none-elf-gcc.exe"
 if (!(Test-Path $a64)) { throw "aarch64 gcc not found: $a64" }
@@ -31,6 +37,8 @@ if (!(Test-Path $a64)) { throw "aarch64 gcc not found: $a64" }
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
+& $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_io.c -o out/test_guest_io.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "guest I/O helper AArch64 compile failed" }
 Write-Host "AARCH64_OBJECTS_OK"
 
 if ($env:LV1_EXE) {
