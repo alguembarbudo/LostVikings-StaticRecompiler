@@ -1,4 +1,4 @@
-use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir,
+use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, discovery, ir, mz,
     CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START,
     CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START,
     CANDIDATE_C_BYTES, CANDIDATE_C_END, CANDIDATE_C_START,
@@ -176,6 +176,36 @@ fn main() {
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
                 let opts = codegen_aarch64::AArch64Options { function_name: name, entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
                 codegen_aarch64::generate_aarch64(&irp, &opts).map_err(|e| e.to_string())
+            }
+            "discover" => {
+                let exe = get_opt(&args, "--exe").ok_or("missing --exe <path>")?;
+                let data = std::fs::read(&exe).map_err(|e| format!("read exe: {e}"))?;
+                let (info, load) = mz::load_image(&data).map_err(|e| e.to_string())?;
+                let mut roots: Vec<discovery::Root> = Vec::new();
+                // default root: MZ entry point linear in load image
+                let entry = (info.cs as u32) * 16 + (info.ip as u32);
+                if entry <= 0xFFFF { roots.push(discovery::Root{ offset: entry as u16, provenance: format!("mz_entry_csip_{:04X}:{:04X}", info.cs, info.ip) }); }
+                // optional extra roots
+                let mut i = 0usize;
+                while i < args.len() {
+                    if args[i] == "--root" && i+1 < args.len() { roots.push(discovery::Root{ offset: parse_u16(&args[i+1])?, provenance: format!("cli_root_{}", args[i+1]) }); i+=2; continue; }
+                    i+=1;
+                }
+                if roots.is_empty() { return Err("no roots".into()); }
+                let d = discovery::discover(&load, &roots);
+                let mut covered = std::collections::BTreeSet::new();
+                for ins in d.instructions.values() { for b in 0..ins.len { covered.insert(ins.offset.wrapping_add(b)); } }
+                let mut out = String::new();
+                out.push_str(&format!("MZ header_size=0x{:X} cs:ip={:04X}:{:04X} ss:sp={:04X}:{:04X} load_size=0x{:X}\n", info.header_size, info.cs, info.ip, info.ss, info.sp, load.len()));
+                out.push_str(&format!("roots={} instructions={} covered_bytes={} edges={} failures={} overlaps={} unresolved_indirect={}\n",
+                    d.roots.len(), d.instructions.len(), covered.len(), d.edges.len(), d.failures.len(), d.overlaps.len(), d.unresolved_indirect.len()));
+                out.push_str("failures_first:\n");
+                for f in d.failures.iter().take(30) {
+                    out.push_str(&format!("  0x{:04X} byte=0x{:02X} {}\n", f.offset, f.byte, f.reason));
+                }
+                out.push_str("roots:\n");
+                for r in &d.roots { out.push_str(&format!("  0x{:04X} {}\n", r.offset, r.provenance)); }
+                Ok(out)
             }
             _ => Err(format!("unknown command '{cmd}'\n\n{}", usage())),
         }

@@ -176,6 +176,28 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    if (s->cx != 0 && s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
                 continue;
             }
+            IrOp::Jmp { target_offset } => {
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    goto loc_{target_offset:04X};");
+                continue;
+            }
+            IrOp::CmpAxImm16 { imm } => {
+                let _ = writeln!(out, "    {{ uint16_t a=ax; uint16_t b=0x{imm:04X}u; uint32_t r=(uint32_t)a-(uint32_t)b; uint16_t rr=(uint16_t)r; s->cf=(a < b); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); s->of=(uint8_t)((((a^b)&(a^rr))&0x8000u)!=0); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; }}");
+            }
+            IrOp::CmpAlImm8 { imm } => {
+                let _ = writeln!(out, "    {{ uint8_t a=(uint8_t)(ax&0xFFu); uint8_t b=0x{imm:02X}u; uint16_t r=(uint16_t)a-(uint16_t)b; uint8_t rr=(uint8_t)r; s->cf=(a < b); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); s->of=(uint8_t)((((a^b)&(a^rr))&0x80u)!=0); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; }}");
+            }
+            IrOp::TestAxImm16 { imm } => {
+                let _ = writeln!(out, "    {{ uint16_t rr=(uint16_t)(ax & 0x{imm:04X}u); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
+            }
+            IrOp::MovReg8Imm8 { reg, imm } => {
+                let set = match reg {
+                    crate::ir::Reg8::AL=>"ax = (uint16_t)((ax & 0xFF00u) | (uint16_t)v8);",
+                    crate::ir::Reg8::AH=>"ax = (uint16_t)((ax & 0x00FFu) | ((uint16_t)v8<<8));",
+                    _=>"/* unsupported reg8 imm */",
+                };
+                let _ = writeln!(out, "    {{ uint8_t v8 = 0x{imm:02X}u; {set} }}");
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
@@ -202,7 +224,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::CallRel16{..} | IrOp::RetNear)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

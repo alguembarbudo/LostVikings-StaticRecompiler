@@ -31,6 +31,11 @@ pub enum Instr {
     JneRel8 { disp: i8, target: u16 },
     JcxzRel8 { disp: i8, target: u16 },
     LoopeRel8 { disp: i8, target: u16 },
+    JmpRel8 { disp: i8, target: u16 },
+    CmpAxImm16 { imm: u16 },
+    CmpAlImm8 { imm: u8 },
+    TestAxImm16 { imm: u16 },
+    MovReg8Imm8 { reg: X86Reg8, imm: u8 },
     CallRel16 { disp: i16, target: u16, return_ip: u16 },
     RetNear,
     Cli,
@@ -230,6 +235,32 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0x24 => {
             if i+2>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated AND AL,imm8".into()}); }
             Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::AndAlImm8{imm: bytes[i+1]}})
+        }
+        0x3C => {
+            if i+2>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated CMP AL,imm8".into()}); }
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::CmpAlImm8{imm: bytes[i+1]}})
+        }
+        0x3D => {
+            if i+3>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated CMP AX,imm16".into()}); }
+            let imm=u16::from_le_bytes([bytes[i+1], bytes[i+2]]);
+            Ok(DecodedInstr{offset, len:3, bytes: bytes[i..i+3].to_vec(), instr: Instr::CmpAxImm16{imm}})
+        }
+        0xA9 => {
+            if i+3>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated TEST AX,imm16".into()}); }
+            let imm=u16::from_le_bytes([bytes[i+1], bytes[i+2]]);
+            Ok(DecodedInstr{offset, len:3, bytes: bytes[i..i+3].to_vec(), instr: Instr::TestAxImm16{imm}})
+        }
+        0xEB => {
+            if i + 2 > bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated JMP rel8".into()}); }
+            let disp = bytes[i+1] as i8;
+            let next = offset.wrapping_add(2);
+            let target = (next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::JmpRel8{disp, target}})
+        }
+        0xB0..=0xB7 => {
+            if i+2>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV r8,imm8".into()}); }
+            let reg = reg8_from_code(b0 - 0xB0).ok_or_else(|| DecodeError{offset, byte:b0, reason:"bad reg".into()})?;
+            Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::MovReg8Imm8{reg, imm: bytes[i+1]}})
         }
         0x80 => {
             if i+3>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated 80 /r imm8".into()}); }

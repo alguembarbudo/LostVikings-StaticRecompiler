@@ -295,6 +295,55 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
                 let _ = writeln!(out, "    b .Lloc_{fallthrough_offset:04X}");
                 continue;
             }
+            IrOp::Jmp { target_offset } => {
+                emit_irq_retired(&mut out, irq_id); irq_id += 1;
+                let _ = writeln!(out, "    b .Lloc_{target_offset:04X}");
+                continue;
+            }
+            IrOp::TestAxImm16 { imm } => {
+                let _ = writeln!(out, "    mov w12, #0x{imm:04X}");
+                out.push_str("    and w11, w22, w12\n");
+                emit_set_flags_from_w11(&mut out);
+            }
+            IrOp::CmpAxImm16 { imm } => {
+                let _ = writeln!(out, "    mov w12, #0x{imm:04X}");
+                out.push_str("    and w9, w22, #0xFFFF\n");
+                out.push_str("    sub w11, w9, w12\n");
+                out.push_str("    uxth w11, w11\n");
+                // flags: ZF/SF/PF from result
+                emit_set_flags_from_w11(&mut out);
+                // CF = a < b
+                out.push_str("    cmp w9, w12\n");
+                out.push_str("    cset w10, lo\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_CF);
+                // OF for subtraction
+                out.push_str("    eor w13, w9, w12\n");
+                out.push_str("    eor w14, w9, w11\n");
+                out.push_str("    and w13, w13, w14\n");
+                out.push_str("    lsr w13, w13, #15\n");
+                out.push_str("    and w13, w13, #1\n");
+                let _ = writeln!(out, "    strb w13, [x19, #{}]", OFF_OF);
+            }
+            IrOp::CmpAlImm8 { imm } => {
+                let _ = writeln!(out, "    mov w12, #0x{imm:02X}");
+                out.push_str("    and w9, w22, #0xFF\n");
+                out.push_str("    sub w11, w9, w12\n");
+                out.push_str("    and w11, w11, #0xFF\n");
+                // flags from 8-bit result
+                let _ = writeln!(out, "    cmp w11, #0\n    cset w10, eq\n    strb w10, [x19, #{}]", OFF_ZF);
+                out.push_str("    lsr w10, w11, #7\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_SF);
+                out.push_str("    eor w10, w11, w11, lsr #4\n    eor w10, w10, w10, lsr #2\n    eor w10, w10, w10, lsr #1\n    mvn w10, w10\n    and w10, w10, #1\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_PF);
+                out.push_str("    cmp w9, w12\n    cset w10, lo\n");
+                let _ = writeln!(out, "    strb w10, [x19, #{}]", OFF_CF);
+                out.push_str("    eor w13, w9, w12\n    eor w14, w9, w11\n    and w13, w13, w14\n    lsr w13, w13, #7\n    and w13, w13, #1\n");
+                let _ = writeln!(out, "    strb w13, [x19, #{}]", OFF_OF);
+            }
+            IrOp::MovReg8Imm8 { reg, imm } => {
+                let _ = writeln!(out, "    mov w9, #0x{imm:02X}");
+                match reg { crate::ir::Reg8::AL => out.push_str("    bfi w22, w9, #0, #8\n"), crate::ir::Reg8::AH => out.push_str("    bfi w22, w9, #8, #8\n"), _ => { emit_fail(&mut out, 2); continue; } }
+            }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 if !opts.allow_call_failfast_stub {
                     return Err(CodegenError {
@@ -371,7 +420,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::CallRel16{..} | IrOp::RetNear)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, ".Lloc_{end:04X}:");
