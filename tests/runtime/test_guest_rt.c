@@ -26,6 +26,8 @@ int main(void) {
     assert(offsetof(GuestState, af_defined) == 32);
     assert(offsetof(GuestState, halted) == 33);
     assert(offsetof(GuestState, error_code) == 34);
+    assert(offsetof(GuestState, iflag) == 36);
+    assert(offsetof(GuestState, irq_shadow) == 37);
 
     /* Distinct segment bases address distinct physical locations. */
     assert(guest_write16(mem, sizeof(mem), 0x1000, 0x0020, 0xBEEF));
