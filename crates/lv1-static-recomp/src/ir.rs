@@ -129,6 +129,9 @@ pub enum IrOp {
     UnaryEa16 { op: u8, ea: Ea },
     UnaryReg8 { op: u8, reg: Reg8 },
     UnaryEa8 { op: u8, ea: Ea },
+    CallIndirect,
+    JmpIndirect,
+
 
 
 
@@ -377,6 +380,8 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::Les { .. } => IrOp::Unsupported { name: "LES" },
             Instr::Lds { .. } => IrOp::Unsupported { name: "LDS" },
             Instr::UnsupportedOp { name } => IrOp::Unsupported { name },
+            Instr::CallRm16 { .. } => IrOp::CallIndirect,
+            Instr::JmpRm16 { .. } => IrOp::JmpIndirect,
             Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::UnaryReg16 { op:*op, reg: map_reg(reg) },
             Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Mem(ea) } => IrOp::UnaryEa16 { op:*op, ea: map_ea(ea) },
             Instr::UnaryRm8 { op, rm: crate::decoder::Rm8::Reg(reg) } => IrOp::UnaryReg8 { op:*op, reg: map_reg8(reg) },

@@ -83,6 +83,16 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     match flow {
                         Instr::RetNear | Instr::RetFar | Instr::Iret | Instr::IntImm8{..} | Instr::Cld | Instr::Std => break,
                         Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
+                        Instr::CallRm16{..} => {
+                            result.unresolved_indirect.push(pc);
+                            // unknown callee; assume it may return to fallthrough
+                            result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
+                            pc = next;
+                        }
+                        Instr::JmpRm16{..} => {
+                            result.unresolved_indirect.push(pc);
+                            break;
+                        }
                         Instr::JmpRel8{target,..} | Instr::JmpRel16{target,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::Fallthrough});
                             if queued.insert(target) { queue.push_back(target); }

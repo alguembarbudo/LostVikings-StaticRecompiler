@@ -686,6 +686,14 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                     _ => { let _ = writeln!(out, "    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported unary8 ea */"); }
                 }
             }
+            IrOp::CallIndirect => {
+                out.push_str("    // indirect CALL not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00FF; return;\n");
+                continue;
+            }
+            IrOp::JmpIndirect => {
+                out.push_str("    // indirect JMP not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00FF; return;\n");
+                continue;
+            }
             IrOp::Unsupported { name } => {
                 let _ = writeln!(out, "    // {name} not modeled");
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00EE; return;\n");
@@ -717,7 +725,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..})
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

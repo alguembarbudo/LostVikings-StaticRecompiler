@@ -109,6 +109,9 @@ pub enum Instr {
     Les { dst: X86Reg16, rm: Rm16 },
     Lds { dst: X86Reg16, rm: Rm16 },
     UnsupportedOp { name: &'static str },
+    CallRm16 { rm: Rm16 }, // FF /2
+    JmpRm16 { rm: Rm16 },  // FF /4
+
 
 
     JccNear16 { cond: u8, disp: i16, target: u16 }, // 0F 80..8F
@@ -553,8 +556,10 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let instr = match op {
                 0=>Instr::IncRm16{rm},
                 1=>Instr::DecRm16{rm},
+                2=>Instr::CallRm16{rm},
+                4=>Instr::JmpRm16{rm},
                 6=>Instr::PushRm16{rm},
-                2|3|4|5=>return Err(DecodeError{offset,byte:b0,reason:format!("unsupported FF /{op} indirect call/jmp (fail-closed)")}),
+                3|5=>return Err(DecodeError{offset,byte:b0,reason:format!("unsupported FF /{op} indirect far call/jmp (fail-closed)")}),
                 _=>return Err(DecodeError{offset,byte:b0,reason:format!("unsupported FF /{op}")}),
             };
             Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr})
