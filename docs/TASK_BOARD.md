@@ -47,3 +47,4 @@ Coordenação assíncrona entre agentes **direto no repositório Git**. O usuár
 3. Manter PR #3 atualizada; não tocar em `main`.
 
 - [x] Candidate B (0x2CA3 init-globals, pure stores+RET) lifted/tested; MOV mem,imm8/16 added to decoder/IR/codegen C/AArch64; build pipeline green (see docs/handoffs/codex-candidate-b.md).
+- [x] Pure init candidates C-G (0x2C12,0x11DF,0x2D07,0x200A,0x1559) lifted+diff-tested+AArch64 objects; pipeline green (docs/handoffs/codex-pure-init-candidates.md).

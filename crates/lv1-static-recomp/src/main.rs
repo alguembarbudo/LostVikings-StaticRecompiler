@@ -1,4 +1,12 @@
-use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir, CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START, CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START};
+use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir,
+    CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START,
+    CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START,
+    CANDIDATE_C_BYTES, CANDIDATE_C_END, CANDIDATE_C_START,
+    CANDIDATE_D_BYTES, CANDIDATE_D_END, CANDIDATE_D_START,
+    CANDIDATE_E_BYTES, CANDIDATE_E_END, CANDIDATE_E_START,
+    CANDIDATE_F_BYTES, CANDIDATE_F_END, CANDIDATE_F_START,
+    CANDIDATE_G_BYTES, CANDIDATE_G_END, CANDIDATE_G_START,
+};
 use std::env;
 
 fn usage() -> String {
@@ -60,6 +68,36 @@ fn load_input(args: &[String]) -> Result<(Vec<u8>, u16, u16, String), String> {
         let start = CANDIDATE_B_START as usize;
         buf[start..start + CANDIDATE_B_BYTES.len()].copy_from_slice(CANDIDATE_B_BYTES);
         return Ok((buf, CANDIDATE_B_START, CANDIDATE_B_END, "candidate_b".into()));
+    }
+    if get_flag(args, "--candidate-c") {
+        let mut buf = vec![0u8; (CANDIDATE_C_END as usize) + 2];
+        let start = CANDIDATE_C_START as usize;
+        buf[start..start + CANDIDATE_C_BYTES.len()].copy_from_slice(CANDIDATE_C_BYTES);
+        return Ok((buf, CANDIDATE_C_START, CANDIDATE_C_END, "candidate_c".into()));
+    }
+    if get_flag(args, "--candidate-d") {
+        let mut buf = vec![0u8; (CANDIDATE_D_END as usize) + 2];
+        let start = CANDIDATE_D_START as usize;
+        buf[start..start + CANDIDATE_D_BYTES.len()].copy_from_slice(CANDIDATE_D_BYTES);
+        return Ok((buf, CANDIDATE_D_START, CANDIDATE_D_END, "candidate_d".into()));
+    }
+    if get_flag(args, "--candidate-e") {
+        let mut buf = vec![0u8; (CANDIDATE_E_END as usize) + 2];
+        let start = CANDIDATE_E_START as usize;
+        buf[start..start + CANDIDATE_E_BYTES.len()].copy_from_slice(CANDIDATE_E_BYTES);
+        return Ok((buf, CANDIDATE_E_START, CANDIDATE_E_END, "candidate_e".into()));
+    }
+    if get_flag(args, "--candidate-f") {
+        let mut buf = vec![0u8; (CANDIDATE_F_END as usize) + 2];
+        let start = CANDIDATE_F_START as usize;
+        buf[start..start + CANDIDATE_F_BYTES.len()].copy_from_slice(CANDIDATE_F_BYTES);
+        return Ok((buf, CANDIDATE_F_START, CANDIDATE_F_END, "candidate_f".into()));
+    }
+    if get_flag(args, "--candidate-g") {
+        let mut buf = vec![0u8; (CANDIDATE_G_END as usize) + 2];
+        let start = CANDIDATE_G_START as usize;
+        buf[start..start + CANDIDATE_G_BYTES.len()].copy_from_slice(CANDIDATE_G_BYTES);
+        return Ok((buf, CANDIDATE_G_START, CANDIDATE_G_END, "candidate_g".into()));
     }
     let hex = get_opt(args, "--bytes-hex").ok_or("missing --bytes-hex or --candidate-a/--candidate-b")?;
     let start = parse_u16(&get_opt(args, "--start").ok_or("missing --start")?)?;
