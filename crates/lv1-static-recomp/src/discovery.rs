@@ -14,7 +14,7 @@ pub struct Edge {
     pub kind: EdgeKind,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EdgeKind { Fallthrough, ConditionalTaken, DirectCall }
+pub enum EdgeKind { Fallthrough, ConditionalTaken, DirectCall, CallContinuation }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecodeFailure {
@@ -91,7 +91,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                         }
                         Instr::CallRel16{target,return_ip,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::DirectCall});
-                            result.edges.push(Edge{source:pc,target:return_ip,kind:EdgeKind::Fallthrough});
+                            result.edges.push(Edge{source:pc,target:return_ip,kind:EdgeKind::CallContinuation});
                             if queued.insert(target) { queue.push_back(target); }
                             pc = return_ip;
                         }
@@ -125,6 +125,7 @@ mod tests {
         assert!(d.instructions.contains_key(&0x0108));
         assert!(d.instructions.contains_key(&0x010A));
         assert!(d.edges.iter().any(|e| e.source==0x0105 && e.target==0x010A && e.kind==EdgeKind::DirectCall));
+        assert!(d.edges.iter().any(|e| e.source==0x0105 && e.target==0x0108 && e.kind==EdgeKind::CallContinuation));
         assert!(d.failures.is_empty());
     }
 
