@@ -36,3 +36,15 @@ fn check(name:&str, start:u16, end:u16, bytes:&[u8], expect_n:usize) {
     let irp = lower_candidate_bytes(CANDIDATE_G_START, CANDIDATE_G_END, CANDIDATE_G_BYTES).unwrap();
     assert!(matches!(irp.instrs[0].op, IrOp::StoreAxMem16 { addr: 0x15B1 }));
 }
+
+use lv1_static_recomp::{
+    CANDIDATE_H_BYTES, CANDIDATE_H_END, CANDIDATE_H_START,
+    CANDIDATE_I_BYTES, CANDIDATE_I_END, CANDIDATE_I_START,
+    CANDIDATE_J_BYTES, CANDIDATE_J_END, CANDIDATE_J_START,
+    CANDIDATE_K_BYTES, CANDIDATE_K_END, CANDIDATE_K_START,
+};
+
+#[test] fn candidate_h_init_154a() { check("candidate_h", CANDIDATE_H_START, CANDIDATE_H_END, CANDIDATE_H_BYTES, 9); }
+#[test] fn candidate_i_init_67e0() { check("candidate_i", CANDIDATE_I_START, CANDIDATE_I_END, CANDIDATE_I_BYTES, 10); }
+#[test] fn candidate_j_init_1b98() { check("candidate_j", CANDIDATE_J_START, CANDIDATE_J_END, CANDIDATE_J_BYTES, 5); }
+#[test] fn candidate_k_init_2db7() { check("candidate_k", CANDIDATE_K_START, CANDIDATE_K_END, CANDIDATE_K_BYTES, 4); }

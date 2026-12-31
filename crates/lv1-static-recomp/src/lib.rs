@@ -164,3 +164,63 @@ pub const CANDIDATE_G_BYTES: &[u8] = &[
 ];
 pub fn decode_candidate_g() -> Result<Vec<decoder::DecodedInstr>, decoder::DecodeError> { decode_candidate_bytes(CANDIDATE_G_START, CANDIDATE_G_END, CANDIDATE_G_BYTES) }
 pub fn lower_candidate_g() -> Result<ir::IrProgram, String> { lower_candidate_bytes(CANDIDATE_G_START, CANDIDATE_G_END, CANDIDATE_G_BYTES) }
+
+/// Candidate H: init routine at 0x154A..0x1568 (3 mem-copy-via-AX + 2 word stores + RET). Superset of G.
+pub const CANDIDATE_H_START: u16 = 0x154A;
+pub const CANDIDATE_H_END: u16 = 0x1568;
+pub const CANDIDATE_H_BYTES: &[u8] = &[
+    0xA1,0x23,0x04,             // MOV AX,[0x0423]
+    0xA3,0xAD,0x15,             // MOV [0x15AD],AX
+    0xA1,0x25,0x04,             // MOV AX,[0x0425]
+    0xA3,0xAF,0x15,             // MOV [0x15AF],AX
+    0xA1,0x27,0x04,             // MOV AX,[0x0427]
+    0xA3,0xB1,0x15,             // MOV [0x15B1],AX
+    0xC7,0x06,0x3C,0x03,0x06,0x00, // MOV word [0x033C],0x0006
+    0xC7,0x06,0xC4,0x03,0xFF,0xFF, // MOV word [0x03C4],0xFFFF
+    0xC3,
+];
+pub fn decode_candidate_h() -> Result<Vec<decoder::DecodedInstr>, decoder::DecodeError> { decode_candidate_bytes(CANDIDATE_H_START, CANDIDATE_H_END, CANDIDATE_H_BYTES) }
+pub fn lower_candidate_h() -> Result<ir::IrProgram, String> { lower_candidate_bytes(CANDIDATE_H_START, CANDIDATE_H_END, CANDIDATE_H_BYTES) }
+
+/// Candidate I: init routine at 0x67E0..0x67FE (imm store + mem copies via AX + RET).
+pub const CANDIDATE_I_START: u16 = 0x67E0;
+pub const CANDIDATE_I_END: u16 = 0x67FE;
+pub const CANDIDATE_I_BYTES: &[u8] = &[
+    0xC7,0x06,0x9C,0xA3,0x01,0x00, // MOV word [0xA39C],0x0001
+    0xA1,0x44,0x00,             // MOV AX,[0x0044]
+    0xA3,0x7B,0x25,             // MOV [0x257B],AX
+    0xA1,0x46,0x00,             // MOV AX,[0x0046]
+    0xA3,0x7D,0x25,             // MOV [0x257D],AX
+    0xA1,0x7F,0x25,             // MOV AX,[0x257F]
+    0xA3,0xEF,0x92,             // MOV [0x92EF],AX
+    0xA1,0x81,0x25,             // MOV AX,[0x2581]
+    0xA3,0xF1,0x92,             // MOV [0x92F1],AX
+    0xC3,
+];
+pub fn decode_candidate_i() -> Result<Vec<decoder::DecodedInstr>, decoder::DecodeError> { decode_candidate_bytes(CANDIDATE_I_START, CANDIDATE_I_END, CANDIDATE_I_BYTES) }
+pub fn lower_candidate_i() -> Result<ir::IrProgram, String> { lower_candidate_bytes(CANDIDATE_I_START, CANDIDATE_I_END, CANDIDATE_I_BYTES) }
+
+/// Candidate J: init routine at 0x1B98..0x1BA4 (2 mem copies via AX + RET).
+pub const CANDIDATE_J_START: u16 = 0x1B98;
+pub const CANDIDATE_J_END: u16 = 0x1BA4;
+pub const CANDIDATE_J_BYTES: &[u8] = &[
+    0xA1,0x2D,0x04, // MOV AX,[0x042D]
+    0xA3,0x33,0x04, // MOV [0x0433],AX
+    0xA1,0xB1,0x15, // MOV AX,[0x15B1]
+    0xA3,0x27,0x04, // MOV [0x0427],AX
+    0xC3,
+];
+pub fn decode_candidate_j() -> Result<Vec<decoder::DecodedInstr>, decoder::DecodeError> { decode_candidate_bytes(CANDIDATE_J_START, CANDIDATE_J_END, CANDIDATE_J_BYTES) }
+pub fn lower_candidate_j() -> Result<ir::IrProgram, String> { lower_candidate_bytes(CANDIDATE_J_START, CANDIDATE_J_END, CANDIDATE_J_BYTES) }
+
+/// Candidate K: init routine at 0x2DB7..0x2DC3 (mem copy via AX + imm store + RET).
+pub const CANDIDATE_K_START: u16 = 0x2DB7;
+pub const CANDIDATE_K_END: u16 = 0x2DC3;
+pub const CANDIDATE_K_BYTES: &[u8] = &[
+    0xA1,0xB6,0x03, // MOV AX,[0x03B6]
+    0xA3,0xD0,0x03, // MOV [0x03D0],AX
+    0xC7,0x06,0xCE,0x03,0x01,0x00, // MOV word [0x03CE],0x0001
+    0xC3,
+];
+pub fn decode_candidate_k() -> Result<Vec<decoder::DecodedInstr>, decoder::DecodeError> { decode_candidate_bytes(CANDIDATE_K_START, CANDIDATE_K_END, CANDIDATE_K_BYTES) }
+pub fn lower_candidate_k() -> Result<ir::IrProgram, String> { lower_candidate_bytes(CANDIDATE_K_START, CANDIDATE_K_END, CANDIDATE_K_BYTES) }

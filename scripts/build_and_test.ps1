@@ -14,6 +14,10 @@ cargo run -q -p lv1-static-recomp -- emit-c --candidate-d | Set-Content -Encodin
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-e | Set-Content -Encoding UTF8 out/generated_candidate_e.c
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-f | Set-Content -Encoding UTF8 out/generated_candidate_f.c
 cargo run -q -p lv1-static-recomp -- emit-c --candidate-g | Set-Content -Encoding UTF8 out/generated_candidate_g.c
+cargo run -q -p lv1-static-recomp -- emit-c --candidate-h | Set-Content -Encoding UTF8 out/generated_candidate_h.c
+cargo run -q -p lv1-static-recomp -- emit-c --candidate-i | Set-Content -Encoding UTF8 out/generated_candidate_i.c
+cargo run -q -p lv1-static-recomp -- emit-c --candidate-j | Set-Content -Encoding UTF8 out/generated_candidate_j.c
+cargo run -q -p lv1-static-recomp -- emit-c --candidate-k | Set-Content -Encoding UTF8 out/generated_candidate_k.c
 
 Write-Host "== host compile+run differential =="
 $mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
@@ -27,7 +31,7 @@ if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (candidate A)" 
 if ($LASTEXITCODE -ne 0) { throw "host compile failed (candidate B)" }
 & .\out\test_candidate_b_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (candidate B)" }
-& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_pure_init.c out/generated_candidate_c.c out/generated_candidate_d.c out/generated_candidate_e.c out/generated_candidate_f.c out/generated_candidate_g.c -o out/test_candidate_pure_init_host.exe
+& $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_pure_init.c out/generated_candidate_c.c out/generated_candidate_d.c out/generated_candidate_e.c out/generated_candidate_f.c out/generated_candidate_g.c out/generated_candidate_h.c out/generated_candidate_i.c out/generated_candidate_j.c out/generated_candidate_k.c -o out/test_candidate_pure_init_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host compile failed (pure init candidates)" }
 & .\out\test_candidate_pure_init_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (pure init candidates)" }
@@ -61,6 +65,14 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate 
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate F)" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_g.c -o out/generated_candidate_g.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate G)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_h.c -o out/generated_candidate_h.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate H)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_i.c -o out/generated_candidate_i.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate I)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_j.c -o out/generated_candidate_j.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate J)" }
+& $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_k.c -o out/generated_candidate_k.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (candidate K)" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_rt.c -o out/test_guest_rt.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 runtime helper compile failed" }
 & $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/runtime/test_guest_io.c -o out/test_guest_io.aarch64.o
