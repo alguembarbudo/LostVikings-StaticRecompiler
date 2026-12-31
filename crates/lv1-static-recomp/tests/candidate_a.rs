@@ -225,7 +225,9 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             IrOp::Nop => {}
             IrOp::PushImm16{..} | IrOp::PushImm8{..} | IrOp::PopRm16Reg{..} | IrOp::PopRm16Mem{..} | IrOp::Loop{..}
             | IrOp::InAxDx | IrOp::OutDxAx | IrOp::InAlImm8{..} | IrOp::InAxImm8{..} | IrOp::OutImm8Al{..} | IrOp::OutImm8Ax{..}
-            | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..} => { panic!("unsupported op in tiny evaluator"); }
+            | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..}
+            | IrOp::MovzxReg16Rm8Reg{..} | IrOp::MovzxReg16Rm8Mem{..} | IrOp::MovzxReg16Rm16Reg{..} | IrOp::MovzxReg16Rm16Mem{..}
+            | IrOp::UnaryReg16{..} | IrOp::UnaryEa16{..} | IrOp::UnaryReg8{..} | IrOp::UnaryEa8{..} => { panic!("unsupported op in tiny evaluator"); }
             IrOp::Unsupported{name} => { panic!("unsupported op in tiny evaluator: {name}"); }
         }
     }

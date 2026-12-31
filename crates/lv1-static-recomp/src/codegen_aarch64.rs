@@ -394,6 +394,8 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             IrOp::PushImm16{..} | IrOp::PushImm8{..} | IrOp::PopRm16Reg{..} | IrOp::PopRm16Mem{..} | IrOp::Loop{..}
             | IrOp::InAxDx | IrOp::OutDxAx | IrOp::InAlImm8{..} | IrOp::InAxImm8{..} | IrOp::OutImm8Al{..} | IrOp::OutImm8Ax{..}
             | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..}
+            | IrOp::MovzxReg16Rm8Reg{..} | IrOp::MovzxReg16Rm8Mem{..} | IrOp::MovzxReg16Rm16Reg{..} | IrOp::MovzxReg16Rm16Mem{..}
+            | IrOp::UnaryReg16{..} | IrOp::UnaryEa16{..} | IrOp::UnaryReg8{..} | IrOp::UnaryEa8{..}
             | IrOp::Unsupported { .. } => {
                 out.push_str("    // unsupported op (C path supported/fail-closed)\n");
                 emit_irq_retired(&mut out, irq_id); irq_id += 1;

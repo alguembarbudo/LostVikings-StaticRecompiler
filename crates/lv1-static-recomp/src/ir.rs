@@ -121,6 +121,16 @@ pub enum IrOp {
     OutImm8Ax { imm: u8 },
     XchgReg8Reg8 { dst: Reg8, src: Reg8 },
     XchgEa8Reg8 { ea: Ea, reg: Reg8 },
+    MovzxReg16Rm8Reg { dst: Reg16, src: Reg8 },
+    MovzxReg16Rm8Mem { dst: Reg16, ea: Ea },
+    MovzxReg16Rm16Reg { dst: Reg16, src: Reg16 },
+    MovzxReg16Rm16Mem { dst: Reg16, ea: Ea },
+    UnaryReg16 { op: u8, reg: Reg16 },
+    UnaryEa16 { op: u8, ea: Ea },
+    UnaryReg8 { op: u8, reg: Reg8 },
+    UnaryEa8 { op: u8, ea: Ea },
+
+
 
 
 
@@ -360,6 +370,16 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::OutDxAx => IrOp::OutDxAx,
             Instr::XchgRm8Reg8 { rm: crate::decoder::Rm8::Reg(r), reg } => IrOp::XchgReg8Reg8 { dst: map_reg8(r), src: map_reg8(reg) },
             Instr::XchgRm8Reg8 { rm: crate::decoder::Rm8::Mem(ea), reg } => IrOp::XchgEa8Reg8 { ea: map_ea(ea), reg: map_reg8(reg) },
+            Instr::MovzxReg16Rm8 { dst, rm: crate::decoder::Rm8::Reg(src) } => IrOp::MovzxReg16Rm8Reg { dst: map_reg(dst), src: map_reg8(src) },
+            Instr::MovzxReg16Rm8 { dst, rm: crate::decoder::Rm8::Mem(ea) } => IrOp::MovzxReg16Rm8Mem { dst: map_reg(dst), ea: map_ea(ea) },
+            Instr::MovzxReg16Rm16 { dst, rm: crate::decoder::Rm16::Reg(src) } => IrOp::MovzxReg16Rm16Reg { dst: map_reg(dst), src: map_reg(src) },
+            Instr::MovzxReg16Rm16 { dst, rm: crate::decoder::Rm16::Mem(ea) } => IrOp::MovzxReg16Rm16Mem { dst: map_reg(dst), ea: map_ea(ea) },
+            Instr::Les { .. } => IrOp::Unsupported { name: "LES" },
+            Instr::Lds { .. } => IrOp::Unsupported { name: "LDS" },
+            Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::UnaryReg16 { op:*op, reg: map_reg(reg) },
+            Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Mem(ea) } => IrOp::UnaryEa16 { op:*op, ea: map_ea(ea) },
+            Instr::UnaryRm8 { op, rm: crate::decoder::Rm8::Reg(reg) } => IrOp::UnaryReg8 { op:*op, reg: map_reg8(reg) },
+            Instr::UnaryRm8 { op, rm: crate::decoder::Rm8::Mem(ea) } => IrOp::UnaryEa8 { op:*op, ea: map_ea(ea) },
             Instr::Pushf => IrOp::Unsupported { name: "PUSHF" },
             Instr::Popf => IrOp::Unsupported { name: "POPF" },
             Instr::Bound { .. } => IrOp::Unsupported { name: "BOUND" },
