@@ -81,7 +81,13 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     let flow = ins.instr.clone();
                     result.instructions.insert(pc, ins);
                     match flow {
-                        Instr::RetNear => break,
+                        Instr::RetNear | Instr::RetFar | Instr::Iret | Instr::IntImm8{..} | Instr::Cld | Instr::Std => break,
+                        Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
+                        Instr::JmpRel8{target,..} => {
+                            result.edges.push(Edge{source:pc,target,kind:EdgeKind::Fallthrough});
+                            if queued.insert(target) { queue.push_back(target); }
+                            break;
+                        }
                         Instr::JzRel8{target,..} | Instr::JneRel8{target,..}
                         | Instr::JcxzRel8{target,..} | Instr::LoopeRel8{target,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::ConditionalTaken});

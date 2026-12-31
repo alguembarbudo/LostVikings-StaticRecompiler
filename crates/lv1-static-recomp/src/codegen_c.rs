@@ -512,6 +512,12 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                     _ => { let _ = writeln!(out, "      s->ax=ax; s->halted=1; s->error_code=2; return; }} /* unsupported ALU ea,r16 */"); }
                 }
             }
+            IrOp::IntImm8 { imm } => { let _ = writeln!(out, "    // INT 0x{imm:02X} not modeled"); out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00CD; return;\n"); continue; }
+            IrOp::CallFar { off, seg } => { let _ = writeln!(out, "    // CALL FAR {seg:04X}:{off:04X} not modeled"); out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x009A; return;\n"); continue; }
+            IrOp::RetFar => { out.push_str("    // RETF not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CB; return;\n"); continue; }
+            IrOp::Iret => { out.push_str("    // IRET not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CF; return;\n"); continue; }
+            IrOp::Cld => { out.push_str("    // CLD not modeled (DF missing)\n    s->ax=ax; s->halted=1; s->error_code=0x00FC; return;\n"); continue; }
+            IrOp::Std => { out.push_str("    // STD not modeled (DF missing)\n    s->ax=ax; s->halted=1; s->error_code=0x00FD; return;\n"); continue; }
             IrOp::CallRel16 { target_offset, return_offset } => {
                 let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
@@ -538,7 +544,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::CallRel16{..} | IrOp::RetNear)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Jmp{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

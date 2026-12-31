@@ -89,6 +89,13 @@ pub enum IrOp {
     AluEa8Reg8 { op: u8, ea: Ea, src: Reg8 },
     AluReg8Ea8 { op: u8, dst: Reg8, ea: Ea },
     AluAlImm8 { op: u8, imm: u8 },
+    IntImm8 { imm: u8 },
+    CallFar { off: u16, seg: u16 },
+    RetFar,
+    Iret,
+    Cld,
+    Std,
+
 
 
 
@@ -280,6 +287,12 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
                 crate::decoder::Rm8::Mem(ea) => IrOp::AluReg8Ea8 { op:*op, dst: map_reg8(dst), ea: map_ea(ea) },
             },
             Instr::AluAlImm8 { op, imm } => IrOp::AluAlImm8 { op:*op, imm:*imm },
+            Instr::IntImm8 { imm } => IrOp::IntImm8 { imm:*imm },
+            Instr::CallFar { off, seg } => IrOp::CallFar { off:*off, seg:*seg },
+            Instr::RetFar => IrOp::RetFar,
+            Instr::Iret => IrOp::Iret,
+            Instr::Cld => IrOp::Cld,
+            Instr::Std => IrOp::Std,
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
             Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },

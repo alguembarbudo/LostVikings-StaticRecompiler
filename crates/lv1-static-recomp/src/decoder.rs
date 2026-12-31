@@ -73,6 +73,13 @@ pub enum Instr {
     AluReg8Rm8 { op: u8, dst: X86Reg8, rm: Rm8 },
     AluAxImm16 { op: u8, imm: u16 },
     AluAlImm8 { op: u8, imm: u8 },
+    IntImm8 { imm: u8 },
+    CallFar { off: u16, seg: u16 },
+    RetFar,
+    Iret,
+    Cld,
+    Std,
+
 
 
 
@@ -553,8 +560,14 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         }
         0xFA => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Cli}),
         0xFB => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Sti}),
+        0xFC => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Cld}),
+        0xFD => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Std}),
         0xF8 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Clc}),
         0xF9 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Stc}),
+        0xCD => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated INT imm8".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::IntImm8{imm:bytes[i+1]}}) }
+        0x9A => { if i+5>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated CALL far".into()});} let off=u16::from_le_bytes([bytes[i+1],bytes[i+2]]); let seg=u16::from_le_bytes([bytes[i+3],bytes[i+4]]); Ok(DecodedInstr{offset,len:5,bytes:bytes[i..i+5].to_vec(),instr:Instr::CallFar{off,seg}}) }
+        0xCB => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::RetFar}),
+        0xCF => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Iret}),
         _ => Err(DecodeError{offset, byte:b0, reason:format!("unsupported opcode 0x{b0:02X}")}),
     }
 }
