@@ -111,6 +111,8 @@ pub enum Instr {
     UnsupportedOp { name: &'static str },
     ImulRegRmImm8 { dst: X86Reg16, rm: Rm16, imm: i8 },
     ImulRegRmImm16 { dst: X86Reg16, rm: Rm16, imm: u16 },
+    Cbw,
+    Cwd,
     CallRm16 { rm: Rm16 }, // FF /2
     JmpRm16 { rm: Rm16 },  // FF /4
 
@@ -521,6 +523,8 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         }
         0x6A => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated PUSH imm8".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::PushImm8{imm:bytes[i+1] as i8}}) }
         0x8F => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated POP r/m16".into()});} let modrm=bytes[i+1]; let op=(modrm>>3)&7; if op!=0 { return Err(DecodeError{offset,byte:b0,reason:format!("unsupported 8F /{op}")}); } let (rm,len)=decode_rm16(bytes,i,modrm)?; Ok(DecodedInstr{offset,len:len as u16,bytes:bytes[i..i+len].to_vec(),instr:Instr::PopRm16{rm}}) }
+        0x98 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Cbw}),
+        0x99 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Cwd}),
         0x90 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Nop}),
         0x40..=0x47 => { let reg = reg16_from_code(b0-0x40).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?; Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::IncReg16{reg}}) }
         0x48..=0x4F => { let reg = reg16_from_code(b0-0x48).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?; Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::DecReg16{reg}}) }

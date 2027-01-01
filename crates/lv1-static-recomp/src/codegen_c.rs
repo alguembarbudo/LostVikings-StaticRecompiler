@@ -641,6 +641,8 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let dv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
                 let _ = writeln!(out, "    {{ uint16_t sv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&sv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} int32_t r=(int32_t)(int16_t)sv*(int32_t)(int16_t)0x{imm:04X}u; uint16_t lo=(uint16_t)r; {dv}=lo; s->cf=!((r>=-32768)&&(r<=32767)); s->of=s->cf; s->af_defined=0; }}");
             }
+            IrOp::Cbw => { out.push_str("    ax = (uint16_t)(int16_t)(int8_t)(uint8_t)(ax & 0xFFu);\n"); }
+            IrOp::Cwd => { out.push_str("    s->dx = (ax & 0x8000u) ? 0xFFFFu : 0x0000u;\n"); }
             IrOp::SegOverride { seg } => {
                 let _ = writeln!(out, "    // segment override 0x{seg:02X} not modeled");
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
