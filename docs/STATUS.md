@@ -1,6 +1,7 @@
 # Status (execu??o)
 
 ## Atual ? branch `feat/guest-state-segmented-runtime` / PR #3
+- Discovery real (`cargo run -q -p lv1-static-recomp -- discover --exe <VIKINGS.EXE>`, entry MZ 0000:0000): **11501 instru??es / 33360 bytes cobertos / 15962 edges / 0 decode failures / 34 overlaps / 0 unresolved_indirect** no grafo alcan?ado. Os 11 `CALL FAR imm16:imm16` constantes foram resolvidos por evid?ncia (`seg*16+off` no m?dulo MZ) e os indiretos din?micos alcan?ados foram enumerados por tabelas DGROUP evidenciadas (akawolf + DS-init/MZ) com valida??o decode?vel/cap; isso **n?o** prova grafo completo do programa.
 - Runtime guest segmentado (`GuestState` + helpers de mem?ria real-mode 20-bit) integrado ao codegen C e ao emitter AArch64.
 - `CALL rel16` para `0x2EF8` continua **bloqueado por padr?o** (fail-fast); `allow_call_failfast_stub` gera apenas caminho bloqueado de harness.
 - **IR/codegen: `CLI/STI/CLC/STC` + hook de aposentadoria por instru??o** (fase 2 parcial): decoder/IR/C/AArch64 emitem `guest_irq_cli/sti` e `guest_irq_instruction_retired` (no-op quando shadow=0). Teste `tests/differential/test_candidate_flags.c` (FLAGS_PASS) valida IF/shadow/CF/RET; runtime helper phase 1 permanece isolado para IN/OUT (ainda n?o ligados ao IR).

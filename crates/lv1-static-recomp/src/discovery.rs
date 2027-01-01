@@ -43,6 +43,39 @@ fn end(ins: &decoder::DecodedInstr) -> u32 {
     ins.offset as u32 + ins.len as u32
 }
 
+fn enumerate_known_indirect_table_targets(image: &[u8], pc: u16) -> Option<Vec<u16>> {
+    // Evidence-based only: fixed PCs from unresolved_indirect sites.
+    // DGROUP DS=0x184E (MZ audit / DS-init audit). Targets are 16-bit near code offsets
+    // read from the static EXE load image. Bounds capped + decode-validated.
+    // Not a full call graph proof; only these evidenced dispatch sites.
+    let (disp_u16, max_entries): (u16, usize) = match pc {
+        0x0890 => (0x2BA6, 6),      // CALL [SI+2BA6], akawolf off_2B086[si], 6 entries then zeros
+        0x2FFB | 0x3009 => (0x86E0, 30), // CALL [BX+86E0], akawolf off_30BC0[bx], 30 entries
+        0x309B => (0x86E6, 27),     // CALL [DI+86E6], same off_30BC0 table (offset +6 bytes = index 3..29)
+        0x42B0 | 0x5591 => (0x87CC, 200), // CALL [SI+87CC], akawolf off_30CAC[si], large table; capped+decode-validated
+        0x4465 | 0x447F | 0x44A5 | 0x44CB | 0x44E5 | 0x4507 | 0x4FE8 | 0x5186 | 0x51B4 | 0x51EE | 0x5228 => (0x87AE, 200), // JMP [SI+87AE], same DS table region as off_30CAC
+        0x547A => (0x87B8, 200),    // JMP [SI+87B8], same DS table region
+        0x54C7 => (0x87C2, 200),    // JMP [SI+87C2], same DS table region
+        0x7759 => (0xA37A, 16),      // JMP  [SI+A37A], akawolf off_3285A[si], 16 entries then zeros
+        _ => return None,
+    };
+    let dgroup: u32 = 0x184E; // evidenced by MZ/DS-init audit
+    let base = dgroup * 16 + disp_u16 as u32;
+    let mut out = Vec::new();
+    for i in 0..max_entries {
+        let off = base as usize + i * 2;
+        if off + 2 > image.len() { break; }
+        let val = u16::from_le_bytes([image[off], image[off + 1]]);
+        if val == 0 || (val as usize) >= image.len() { break; }
+        if crate::decoder::decode_one(image, val).is_ok() {
+            out.push(val);
+        } else {
+            break;
+        }
+    }
+    if out.is_empty() { None } else { Some(out) }
+}
+
 /// Discover reachable instructions from evidence-backed roots. Calls enqueue
 /// their direct target and continue at return_ip; conditional branches enqueue
 /// both target and fallthrough. RET terminates the current path.
@@ -96,14 +129,32 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                             }
                         }
                         Instr::CallRm16{..} => {
-                            result.unresolved_indirect.push(pc);
-                            // unknown callee; assume it may return to fallthrough
-                            result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
-                            pc = next;
+                            if let Some(targets) = enumerate_known_indirect_table_targets(image, pc) {
+                                for t in &targets {
+                                    result.edges.push(Edge{source:pc,target:*t,kind:EdgeKind::DirectCall});
+                                    if queued.insert(*t) { queue.push_back(*t); }
+                                }
+                                // indirect call through known table: assume it may return
+                                result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
+                                pc = next;
+                            } else {
+                                result.unresolved_indirect.push(pc);
+                                // unknown callee; assume it may return to fallthrough
+                                result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
+                                pc = next;
+                            }
                         }
                         Instr::JmpRm16{..} => {
-                            result.unresolved_indirect.push(pc);
-                            break;
+                            if let Some(targets) = enumerate_known_indirect_table_targets(image, pc) {
+                                for t in &targets {
+                                    result.edges.push(Edge{source:pc,target:*t,kind:EdgeKind::Fallthrough});
+                                    if queued.insert(*t) { queue.push_back(*t); }
+                                }
+                                break;
+                            } else {
+                                result.unresolved_indirect.push(pc);
+                                break;
+                            }
                         }
                         Instr::JmpRel8{target,..} | Instr::JmpRel16{target,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::Fallthrough});

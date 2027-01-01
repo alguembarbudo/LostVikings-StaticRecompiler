@@ -438,6 +438,7 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::Sahf => IrOp::Sahf,
             Instr::Cmc => IrOp::Cmc,
             Instr::Xlat => IrOp::Xlat,
+            Instr::Enter { .. } => IrOp::Unsupported { name: "ENTER" },
             Instr::Leave => IrOp::Leave,
             Instr::Pusha => IrOp::Pusha,
             Instr::Popa => IrOp::Popa,
