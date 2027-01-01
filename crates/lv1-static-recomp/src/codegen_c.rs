@@ -643,6 +643,36 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             }
             IrOp::Cbw => { out.push_str("    ax = (uint16_t)(int16_t)(int8_t)(uint8_t)(ax & 0xFFu);\n"); }
             IrOp::Cwd => { out.push_str("    s->dx = (ax & 0x8000u) ? 0xFFFFu : 0x0000u;\n"); }
+            IrOp::XchgReg16Reg16 { dst, src } => {
+                let get = |r:&crate::ir::Reg16| match r { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let d=get(dst); let sreg=get(src);
+                let _ = writeln!(out, "    {{ uint16_t t={d}; {d}={sreg}; {sreg}=t; }}");
+            }
+            IrOp::XchgEa16Reg16 { ea, reg } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let rname = match reg { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t ea={ea_e}; uint16_t m=0; if(!guest_read16(mem,mem_len,{seg},ea,&m)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint16_t t={rname}; {rname}=m; if(!guest_write16(mem,mem_len,{seg},ea,t)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }}");
+            }
+            IrOp::Lahf => {
+                out.push_str("    { uint8_t ah=(uint8_t)((s->cf?1:0)|(1u<<1)|(s->pf?1u<<2:0)|((s->af_defined && s->af)?1u<<4:0)|(s->zf?1u<<6:0)|(s->sf?1u<<7:0)); ax=(uint16_t)((ax&0x00FFu)|((uint16_t)ah<<8)); }\n");
+            }
+            IrOp::Sahf => {
+                out.push_str("    { uint8_t ah=(uint8_t)(ax>>8); s->cf=(uint8_t)(ah&1u); s->pf=(uint8_t)((ah>>2)&1u); s->af=(uint8_t)((ah>>4)&1u); s->af_defined=1; s->zf=(uint8_t)((ah>>6)&1u); s->sf=(uint8_t)((ah>>7)&1u); }\n");
+            }
+            IrOp::Cmc => { out.push_str("    s->cf = (uint8_t)(!s->cf);\n"); }
+            IrOp::Xlat => {
+                out.push_str("    { uint16_t ea=(uint16_t)(s->bx + (uint16_t)(ax&0xFFu)); uint8_t v=0; if(!guest_read8(mem,mem_len,s->ds,ea,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} ax=(uint16_t)((ax&0xFF00u)|v); }\n");
+            }
+            IrOp::ImulRegReg16 { dst, src } => {
+                let sv = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let dv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ int32_t r=(int32_t)(int16_t)({dv})*(int32_t)(int16_t)({sv}); {dv}=(uint16_t)r; s->cf=!((r>=-32768)&&(r<=32767)); s->of=s->cf; s->af_defined=0; }}");
+            }
+            IrOp::ImulRegEa16 { dst, ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let dv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t sv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&sv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} int32_t r=(int32_t)(int16_t)({dv})*(int32_t)(int16_t)sv; {dv}=(uint16_t)r; s->cf=!((r>=-32768)&&(r<=32767)); s->of=s->cf; s->af_defined=0; }}");
+            }
             IrOp::SegOverride { seg } => {
                 let _ = writeln!(out, "    // segment override 0x{seg:02X} not modeled");
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
