@@ -694,6 +694,16 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let ea_e = ea_expr(ea); let seg = ea_seg(ea);
                 let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} s->sp += 2; if(!guest_write16(mem,mem_len,{seg},{ea_e},v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }}");
             }
+            IrOp::Loopne { target_offset, fallthrough_offset } => {
+                out.push_str("    s->cx = (uint16_t)(s->cx - 1);\n    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if (s->cx != 0 && !s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
+            IrOp::Loope { target_offset, fallthrough_offset } => {
+                out.push_str("    s->cx = (uint16_t)(s->cx - 1);\n    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    if (s->cx != 0 && s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
+                continue;
+            }
             IrOp::Loop { target_offset, fallthrough_offset } => {
                 out.push_str("    s->cx = (uint16_t)(s->cx - 1);\n    guest_irq_instruction_retired(s);\n");
                 let _ = writeln!(out, "    if (s->cx != 0) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
@@ -834,6 +844,10 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 out.push_str("    return;\n");
                 continue;
             }
+            IrOp::RetImm16 { imm } => {
+                let _ = writeln!(out, "    s->ax=ax; if (!guest_ret_near(s, mem, mem_len)) return; s->sp = (uint16_t)(s->sp + 0x{imm:04X}u); guest_irq_instruction_retired(s); return;");
+                continue;
+            }
             IrOp::Cli => { out.push_str("    guest_irq_cli(s);\n"); }
             IrOp::Sti => { out.push_str("    guest_irq_sti(s);\n"); }
             IrOp::Clc => { out.push_str("    s->cf=0;\n"); }
@@ -847,7 +861,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

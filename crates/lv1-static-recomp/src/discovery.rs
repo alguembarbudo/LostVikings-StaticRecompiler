@@ -81,7 +81,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     let flow = ins.instr.clone();
                     result.instructions.insert(pc, ins);
                     match flow {
-                        Instr::RetNear | Instr::RetFar | Instr::Iret | Instr::IntImm8{..} => break,
+                        Instr::RetNear | Instr::RetImm16{..} | Instr::RetFar | Instr::RetfImm16{..} | Instr::Iret | Instr::IntImm8{..} => break,
                         Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
                         Instr::CallRm16{..} => {
                             result.unresolved_indirect.push(pc);
@@ -99,7 +99,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                             break;
                         }
                         Instr::JzRel8{target,..} | Instr::JneRel8{target,..}
-                        | Instr::JcxzRel8{target,..} | Instr::LoopeRel8{target,..} | Instr::JccNear16{target,..} | Instr::LoopRel8{target,..} => {
+                        | Instr::JcxzRel8{target,..} | Instr::LoopneRel8{target,..} | Instr::LoopeRel8{target,..} | Instr::JccNear16{target,..} | Instr::LoopRel8{target,..} => {
                             result.edges.push(Edge{source:pc,target,kind:EdgeKind::ConditionalTaken});
                             result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
                             if queued.insert(target) { queue.push_back(target); }

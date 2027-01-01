@@ -128,6 +128,7 @@ pub enum IrOp {
     PushImm8 { imm: i8 },
     PopRm16Reg { reg: Reg16 },
     PopRm16Mem { ea: Ea },
+    Loopne { target_offset: u16, fallthrough_offset: u16 },
     Loop { target_offset: u16, fallthrough_offset: u16 },
     InAxDx,
     OutDxAx,
@@ -170,6 +171,7 @@ pub enum IrOp {
 
     CallRel16 { target_offset: u16, return_offset: u16 },
     RetNear,
+    RetImm16 { imm: u16 },
     Cli,
     Sti,
     Clc,
@@ -386,6 +388,7 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::PushImm8 { imm } => IrOp::PushImm8 { imm:*imm },
             Instr::PopRm16 { rm: crate::decoder::Rm16::Reg(reg) } => IrOp::PopRm16Reg { reg: map_reg(reg) },
             Instr::PopRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::PopRm16Mem { ea: map_ea(ea) },
+            Instr::LoopneRel8 { target, .. } => IrOp::Loopne { target_offset:*target, fallthrough_offset: d.offset.wrapping_add(d.len) },
             Instr::LoopRel8 { target, .. } => IrOp::Loop { target_offset:*target, fallthrough_offset: d.offset.wrapping_add(d.len) },
             Instr::InAlImm8 { imm } => IrOp::InAlImm8 { imm:*imm },
             Instr::InAxImm8 { imm } => IrOp::InAxImm8 { imm:*imm },
@@ -451,6 +454,8 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::AluRm8Imm { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r/m8,imm mem not supported yet".into()}); }
             Instr::CallRel16 { target, return_ip, .. } => IrOp::CallRel16 { target_offset: *target, return_offset: *return_ip },
             Instr::RetNear => IrOp::RetNear,
+            Instr::RetImm16 { imm } => IrOp::RetImm16 { imm: *imm },
+            Instr::RetfImm16 { .. } => IrOp::Unsupported { name: "RETF imm16" },
             Instr::Cli => IrOp::Cli,
             Instr::Sti => IrOp::Sti,
             Instr::Clc => IrOp::Clc,

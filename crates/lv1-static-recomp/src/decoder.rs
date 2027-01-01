@@ -93,6 +93,7 @@ pub enum Instr {
     PushImm16 { imm: u16 },
     PushImm8 { imm: i8 },
     PopRm16 { rm: Rm16 },
+    LoopneRel8 { disp: i8, target: u16 },
     LoopRel8 { disp: i8, target: u16 },
     InAlImm8 { imm: u8 },
     InAxImm8 { imm: u8 },
@@ -140,6 +141,8 @@ pub enum Instr {
 
     CallRel16 { disp: i16, target: u16, return_ip: u16 },
     RetNear,
+    RetImm16 { imm: u16 },
+    RetfImm16 { imm: u16 },
     Cli,
     Sti,
     Clc,
@@ -545,6 +548,11 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let next=offset.wrapping_add(2);
             let target=(next as i32 + disp as i32) as u16;
             Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::JccNear16{cond:b0-0x70, disp: disp as i16, target}})
+        }
+        0xE0 => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated LOOPNE".into()});}
+            let disp=bytes[i+1] as i8; let next=offset.wrapping_add(2); let target=(next as i32 + disp as i32) as u16;
+            Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::LoopneRel8{disp,target}})
         }
         0xE2 => {
             if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated LOOP".into()});}

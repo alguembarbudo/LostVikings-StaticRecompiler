@@ -228,7 +228,7 @@ fn eval_zf1(program:&ir::IrProgram, s:&mut GuestState) {
             | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..}
             | IrOp::MovzxReg16Rm8Reg{..} | IrOp::MovzxReg16Rm8Mem{..} | IrOp::MovzxReg16Rm16Reg{..} | IrOp::MovzxReg16Rm16Mem{..}
             | IrOp::UnaryReg16{..} | IrOp::UnaryEa16{..} | IrOp::UnaryReg8{..} | IrOp::UnaryEa8{..}
-            | IrOp::CallIndirect | IrOp::JmpIndirect | IrOp::Movs{..} | IrOp::Stos{..} | IrOp::Lods{..} | IrOp::Scas{..} | IrOp::Cmps{..} | IrOp::Les{..} | IrOp::Lds{..} | IrOp::ImulRegRegImm16{..} | IrOp::ImulRegEaImm16{..} | IrOp::ImulRegReg16{..} | IrOp::ImulRegEa16{..} | IrOp::Cbw | IrOp::Cwd | IrOp::MovsxReg16Rm8Reg{..} | IrOp::MovsxReg16Rm8Mem{..} | IrOp::MovsxReg16Rm16Reg{..} | IrOp::MovsxReg16Rm16Mem{..} | IrOp::XchgReg16Reg16{..} | IrOp::XchgEa16Reg16{..} | IrOp::Lahf | IrOp::Sahf | IrOp::Cmc | IrOp::Xlat => { panic!("unsupported op in tiny evaluator"); }
+            | IrOp::CallIndirect | IrOp::JmpIndirect | IrOp::Movs{..} | IrOp::Stos{..} | IrOp::Lods{..} | IrOp::Scas{..} | IrOp::Cmps{..} | IrOp::Les{..} | IrOp::Lds{..} | IrOp::ImulRegRegImm16{..} | IrOp::ImulRegEaImm16{..} | IrOp::ImulRegReg16{..} | IrOp::ImulRegEa16{..} | IrOp::Cbw | IrOp::Cwd | IrOp::MovsxReg16Rm8Reg{..} | IrOp::MovsxReg16Rm8Mem{..} | IrOp::MovsxReg16Rm16Reg{..} | IrOp::MovsxReg16Rm16Mem{..} | IrOp::XchgReg16Reg16{..} | IrOp::XchgEa16Reg16{..} | IrOp::Lahf | IrOp::Sahf | IrOp::Cmc | IrOp::Xlat | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::RetImm16{..} => { panic!("unsupported op in tiny evaluator"); }
             IrOp::Unsupported{name} => { panic!("unsupported op in tiny evaluator: {name}"); }
         }
     }
