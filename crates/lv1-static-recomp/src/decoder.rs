@@ -120,6 +120,7 @@ pub enum Instr {
     XchgAxReg16 { reg: X86Reg16 },
     XchgRm16Reg16 { rm: Rm16, reg: X86Reg16 },
     Lahf, Sahf, Cmc, Xlat,
+    Leave,
     CallRm16 { rm: Rm16 }, // FF /2
     JmpRm16 { rm: Rm16 },  // FF /4
 
@@ -762,6 +763,11 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             if matches!(rm, Rm16::Reg(_)) { return Err(DecodeError{offset,byte:b0,reason:"LDS requires memory operand".into()}); }
             Ok(DecodedInstr{offset,len:len as u16,bytes:bytes[i..i+len].to_vec(),instr:Instr::Lds{dst,rm}})
         }
+        0xC2 => {
+            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated RET imm16".into()});}
+            let imm=u16::from_le_bytes([bytes[i+1],bytes[i+2]]);
+            Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::RetImm16{imm}})
+        }
         0xC3 => {
             Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::RetNear})
         }
@@ -864,6 +870,12 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0x9F => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Lahf}),
         0x62 => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated BOUND".into()});} let modrm=bytes[i+1]; let reg=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?; let (rm,len)=decode_rm16(bytes,i,modrm)?; Ok(DecodedInstr{offset,len:len as u16,bytes:bytes[i..i+len].to_vec(),instr:Instr::Bound{reg,rm}}) }
         0xD4 => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated AAM".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::Aam{imm:bytes[i+1]}}) }
+        0xC9 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Leave}),
+        0xCA => {
+            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated RETF imm16".into()});}
+            let imm=u16::from_le_bytes([bytes[i+1],bytes[i+2]]);
+            Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::RetfImm16{imm}})
+        }
         0xCB => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::RetFar}),
         0xCF => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Iret}),
         _ => Err(DecodeError{offset, byte:b0, reason:format!("unsupported opcode 0x{b0:02X}")}),

@@ -663,6 +663,9 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::Xlat => {
                 out.push_str("    { uint16_t ea=(uint16_t)(s->bx + (uint16_t)(ax&0xFFu)); uint8_t v=0; if(!guest_read8(mem,mem_len,s->ds,ea,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} ax=(uint16_t)((ax&0xFF00u)|v); }\n");
             }
+            IrOp::Leave => {
+                out.push_str("    s->sp = s->bp; { uint16_t v=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->bp=v; s->sp=(uint16_t)(s->sp+2); }\n");
+            }
             IrOp::ImulRegReg16 { dst, src } => {
                 let sv = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
                 let dv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
