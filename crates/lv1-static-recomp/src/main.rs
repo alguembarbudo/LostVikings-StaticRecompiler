@@ -177,6 +177,41 @@ fn main() {
                 let opts = codegen_aarch64::AArch64Options { function_name: name, entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
                 codegen_aarch64::generate_aarch64(&irp, &opts).map_err(|e| e.to_string())
             }
+            "emit-c-discovered" => {
+                let exe = get_opt(&args, "--exe").ok_or("missing --exe <path>")?;
+                let out_path = get_opt(&args, "--out");
+                let data = std::fs::read(&exe).map_err(|e| format!("read exe: {e}"))?;
+                let (info, load) = mz::load_image(&data).map_err(|e| e.to_string())?;
+                let mut roots: Vec<discovery::Root> = Vec::new();
+                let entry = ((info.cs as u32) << 4) + info.ip as u32;
+                if entry <= 0xFFFF { roots.push(discovery::Root{ offset: entry as u16, provenance: format!("mz_entry_csip_{:04X}:{:04X}", info.cs, info.ip) }); }
+                let mut i = 2;
+                while i < args.len() {
+                    if args[i] == "--root" && i+1 < args.len() { roots.push(discovery::Root{ offset: parse_u16(&args[i+1])?, provenance: format!("cli_root_{}", args[i+1]) }); i+=2; continue; }
+                    i += 1;
+                }
+                if roots.is_empty() { return Err("no in-range roots".into()); }
+                let d = discovery::discover(&load, &roots);
+                // keep first instruction per offset and skip overlapping bytes (keep earlier-starting)
+                let mut covered: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
+                let mut decoded: Vec<decoder::DecodedInstr> = Vec::new();
+                for ins in d.instructions.values() {
+                    let mut overlaps = false;
+                    for b in 0..ins.len { if covered.contains(&ins.offset.wrapping_add(b)) { overlaps = true; break; } }
+                    if overlaps { continue; }
+                    for b in 0..ins.len { covered.insert(ins.offset.wrapping_add(b)); }
+                    decoded.push(ins.clone());
+                }
+                let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
+                let opts = codegen_c::CodegenOptions { function_name: "discovered_entry".to_string(), entry_offset: roots[0].offset, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
+                let c = codegen_c::generate_c(&irp, &opts).map_err(|e| e.to_string())?;
+                if let Some(pth) = out_path {
+                    std::fs::write(&pth, &c).map_err(|e| format!("write {pth}: {e}"))?;
+                    Ok(format!("EMIT_OK discovered_instructions={} emitted={} entry=0x{:04X} out={}\n", d.instructions.len(), decoded.len(), roots[0].offset, pth))
+                } else {
+                    Ok(c)
+                }
+            }
             "discover" => {
                 let exe = get_opt(&args, "--exe").ok_or("missing --exe <path>")?;
                 let data = std::fs::read(&exe).map_err(|e| format!("read exe: {e}"))?;

@@ -63,6 +63,14 @@ pub enum IrOp {
     AluReg8Imm { reg: Reg8, op: u8, imm: u8 },
     ShiftReg8Imm8 { reg: Reg8, op: u8, count: u8 },
     ShiftReg8Cl { reg: Reg8, op: u8 },
+    ShiftEa16Imm8 { ea: Ea, op: u8, count: u8 },
+    ShiftEa16Cl { ea: Ea, op: u8 },
+    ShiftEa8Imm8 { ea: Ea, op: u8, count: u8 },
+    ShiftEa8Cl { ea: Ea, op: u8 },
+    AluEa16Imm { ea: Ea, op: u8, imm: u16 },
+    AluEa8Imm { ea: Ea, op: u8, imm: u8 },
+    MovEa16ToSreg { sreg: u8, ea: Ea },
+    MovSregToEa16 { ea: Ea, sreg: u8 },
 
     LoadReg16Ea { dst: Reg16, ea: Ea },
     StoreEaReg16 { ea: Ea, src: Reg16 },
@@ -313,7 +321,7 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::PopSeg { seg } => if *seg <= 3 { IrOp::PopSeg { seg: *seg } } else { IrOp::Unsupported { name: "POP FS/GS" } },
             Instr::NotReg16 { reg } => IrOp::NotReg16 { reg: map_reg(reg) },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(reg), imm } if matches!(reg, crate::decoder::X86Reg16::AX) => IrOp::TestAxImm16 { imm: *imm },
-            Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(_), .. } => { return Err(LowerError{offset:d.offset, reason:"TEST r16,imm16 only AX supported for now".into()}); }
+            Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(_), .. } => IrOp::Unsupported { name: "TEST r16,imm16 non-AX form" },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Mem(crate::decoder::Ea16::Disp16(addr)), imm } => IrOp::TestMemImm16 { addr: *addr, imm: *imm },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Mem(ea), imm } => IrOp::TestEa16Imm16 { ea: map_ea(ea), imm: *imm },
             Instr::TestRm8Imm8 { rm: crate::decoder::Rm8::Reg(reg), imm } => IrOp::TestReg8Imm8 { reg: map_reg8(reg), imm: *imm },
@@ -457,21 +465,21 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::Aam { imm } => IrOp::Aam { imm:*imm },
             Instr::Aad { imm } => IrOp::Aad { imm:*imm },
             Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Reg(reg), sreg } => IrOp::MovSregToReg16 { dst: map_reg(reg), sreg: *sreg },
-            Instr::MovRm16Sreg { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV r/m16,Sreg mem not supported yet".into()}); }
+            Instr::MovRm16Sreg { rm: crate::decoder::Rm16::Mem(ea), sreg } => IrOp::MovSregToEa16 { ea: map_ea(ea), sreg: *sreg },
             Instr::MovSregRm16 { sreg, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::MovReg16ToSreg { sreg: *sreg, src: map_reg(reg) },
-            Instr::MovSregRm16 { .. } => { return Err(LowerError{offset:d.offset, reason:"MOV Sreg,r/m16 mem not supported yet".into()}); }
+            Instr::MovSregRm16 { rm: crate::decoder::Rm16::Mem(ea), sreg } => IrOp::MovEa16ToSreg { sreg: *sreg, ea: map_ea(ea) },
             Instr::ShiftRm16Imm8 { rm: crate::decoder::Rm16::Reg(reg), op, count } => IrOp::ShiftReg16Imm8 { reg: map_reg(reg), op: *op, count: *count },
-            Instr::ShiftRm16Imm8 { .. } => { return Err(LowerError{offset:d.offset, reason:"shift r/m16,imm8 mem not supported yet".into()}); }
+            Instr::ShiftRm16Imm8 { rm: crate::decoder::Rm16::Mem(ea), op, count } => IrOp::ShiftEa16Imm8 { ea: map_ea(ea), op: *op, count: *count },
             Instr::ShiftRm16Cl { rm: crate::decoder::Rm16::Reg(reg), op } => IrOp::ShiftReg16Cl { reg: map_reg(reg), op: *op },
-            Instr::ShiftRm16Cl { .. } => { return Err(LowerError{offset:d.offset, reason:"shift r/m16,CL mem not supported yet".into()}); }
+            Instr::ShiftRm16Cl { rm: crate::decoder::Rm16::Mem(ea), op } => IrOp::ShiftEa16Cl { ea: map_ea(ea), op: *op },
             Instr::ShiftRm8Imm8 { rm: crate::decoder::Rm8::Reg(reg), op, count } => IrOp::ShiftReg8Imm8 { reg: map_reg8(reg), op:*op, count:*count },
-            Instr::ShiftRm8Imm8 { .. } => { return Err(LowerError{offset:d.offset, reason:"shift r/m8,imm8 mem not supported yet".into()}); }
+            Instr::ShiftRm8Imm8 { rm: crate::decoder::Rm8::Mem(ea), op, count } => IrOp::ShiftEa8Imm8 { ea: map_ea(ea), op: *op, count: *count },
             Instr::ShiftRm8Cl { rm: crate::decoder::Rm8::Reg(reg), op } => IrOp::ShiftReg8Cl { reg: map_reg8(reg), op:*op },
-            Instr::ShiftRm8Cl { .. } => { return Err(LowerError{offset:d.offset, reason:"shift r/m8,CL mem not supported yet".into()}); }
+            Instr::ShiftRm8Cl { rm: crate::decoder::Rm8::Mem(ea), op } => IrOp::ShiftEa8Cl { ea: map_ea(ea), op: *op },
             Instr::AluRm16Imm { rm: crate::decoder::Rm16::Reg(reg), op, imm, .. } => IrOp::AluReg16Imm { reg: map_reg(reg), op: *op, imm: *imm },
-            Instr::AluRm16Imm { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r/m16,imm mem not supported yet".into()}); }
+            Instr::AluRm16Imm { rm: crate::decoder::Rm16::Mem(ea), op, imm, signed_imm8: _ } => IrOp::AluEa16Imm { ea: map_ea(ea), op: *op, imm: *imm },
             Instr::AluRm8Imm { rm: crate::decoder::Rm8::Reg(reg), op, imm } => IrOp::AluReg8Imm { reg: map_reg8(reg), op: *op, imm: *imm },
-            Instr::AluRm8Imm { .. } => { return Err(LowerError{offset:d.offset, reason:"ALU r/m8,imm mem not supported yet".into()}); }
+            Instr::AluRm8Imm { rm: crate::decoder::Rm8::Mem(ea), op, imm } => IrOp::AluEa8Imm { ea: map_ea(ea), op: *op, imm: *imm },
             Instr::CallRel16 { target, return_ip, .. } => IrOp::CallRel16 { target_offset: *target, return_offset: *return_ip },
             Instr::RetNear => IrOp::RetNear,
             Instr::RetImm16 { imm } => IrOp::RetImm16 { imm: *imm },
