@@ -386,7 +386,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             | IrOp::IncReg16 { .. } | IrOp::DecReg16 { .. } | IrOp::IncReg8 { .. } | IrOp::DecReg8 { .. } | IrOp::IncEa16 { .. } | IrOp::DecEa16 { .. } | IrOp::IncEa8 { .. } | IrOp::DecEa8 { .. } | IrOp::PushEa16 { .. }
             | IrOp::AluReg16Reg16 { .. } | IrOp::AluEa16Reg16 { .. } | IrOp::AluReg16Ea16 { .. } | IrOp::AluAxImm16 { .. }
             | IrOp::AluReg8Reg8 { .. } | IrOp::AluEa8Reg8 { .. } | IrOp::AluReg8Ea8 { .. } | IrOp::AluAlImm8 { .. }
-            | IrOp::IntImm8 { .. } | IrOp::CallFar { .. } | IrOp::RetFar | IrOp::Iret | IrOp::LeaReg16Ea { .. } | IrOp::Jcc { .. } | IrOp::StringOp { .. } | IrOp::Movs{..} | IrOp::Stos{..} | IrOp::Lods{..} | IrOp::Scas{..} | IrOp::Cmps{..} | IrOp::SegOverride { .. } => {
+            | IrOp::IntImm8 { .. } | IrOp::CallFar { .. } | IrOp::RetFar | IrOp::Iret | IrOp::LeaReg16Ea { .. } | IrOp::Jcc { .. } | IrOp::StringOp { .. } | IrOp::Movs{..} | IrOp::Stos{..} | IrOp::Lods{..} | IrOp::Scas{..} | IrOp::Cmps{..} | IrOp::Les{..} | IrOp::Lds{..} | IrOp::SegOverride { .. } => {
                 out.push_str("    // SREG/SHIFT/ALU-imm/EA (C path supported) not yet implemented in AArch64 asm emitter\n");
                 emit_irq_retired(&mut out, irq_id); irq_id += 1;
                 emit_fail(&mut out, 2);

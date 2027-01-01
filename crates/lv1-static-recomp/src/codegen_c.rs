@@ -621,6 +621,16 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                     let _ = writeln!(out, "    {rep_open}uint8_t a=0,b=0; if(!guest_read8(mem,mem_len,s->ds,s->si,&a)||!guest_read8(mem,mem_len,s->es,s->di,&b)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint16_t r=(uint16_t)a-(uint16_t)b; uint8_t rr=(uint8_t)r; s->cf=(a<b); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); s->of=(uint8_t)((((a^b)&(a^rr))&0x80u)!=0); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; uint16_t st=(uint16_t)(s->df ? (uint16_t)(-{step}) : (uint16_t){step}); s->si=(uint16_t)(s->si+st); s->di=(uint16_t)(s->di+st);{rep_close}");
                 }
             }
+            IrOp::Les { dst, ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t off=0,segv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&off)||!guest_read16(mem,mem_len,{seg},(uint16_t)(ea+2),&segv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {set}=off; s->es=segv; }}");
+            }
+            IrOp::Lds { dst, ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t off=0,segv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&off)||!guest_read16(mem,mem_len,{seg},(uint16_t)(ea+2),&segv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {set}=off; s->ds=segv; }}");
+            }
             IrOp::SegOverride { seg } => {
                 let _ = writeln!(out, "    // segment override 0x{seg:02X} not modeled");
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
