@@ -28,6 +28,10 @@ typedef struct {
     GuestIoState *io;
     /* Direction flag for string ops (0=forward, 1=backward). Appended to preserve offsets. */
     uint8_t df;
+    /* Segment override (appended). Active for next memory access only. */
+    uint8_t seg_ovr_active;
+    uint8_t _pad_seg_ovr;
+    uint16_t seg_ovr;
 } GuestState;
 
 static inline void guest_reset(GuestState *s) {

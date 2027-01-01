@@ -59,9 +59,10 @@ fn ea_expr(ea: &crate::ir::Ea) -> String {
     }
 }
 fn ea_seg(ea: &crate::ir::Ea) -> &'static str {
+    // Uses segment override if active (consumes it). BP-based EAs default to SS unless overridden.
     match ea {
-        crate::ir::Ea::BpSi|crate::ir::Ea::BpDi|crate::ir::Ea::BpDisp(_)|crate::ir::Ea::Bp|crate::ir::Ea::BpSiDisp(_)|crate::ir::Ea::BpDiDisp(_) => "s->ss",
-        _ => "s->ds",
+        crate::ir::Ea::BpSi|crate::ir::Ea::BpDi|crate::ir::Ea::BpDisp(_)|crate::ir::Ea::Bp|crate::ir::Ea::BpSiDisp(_)|crate::ir::Ea::BpDiDisp(_) => "(s->seg_ovr_active ? (s->seg_ovr_active=0, s->seg_ovr) : s->ss)",
+        _ => "(s->seg_ovr_active ? (s->seg_ovr_active=0, s->seg_ovr) : s->ds)",
     }
 }
 pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, CodegenError> {
@@ -79,7 +80,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
     let mut out = String::new();
     out.push_str("// AOT-generated C for LV1 Candidate A; memory uses real-mode DS:offset.\n");
     out.push_str("// GuestState layout and segmented memory helpers come from runtime/guest_rt.h.\n");
-    out.push_str("#include <stdint.h>\n#include <stddef.h>\n#include \"guest_rt.h\"\n#include \"guest_irq.h\"\n#include \"guest_io.h\"\n\n");
+    out.push_str("#include <stdint.h>\n#include <stddef.h>\n#include \"guest_rt.h\"\n#include \"guest_irq.h\"\n#include \"guest_io.h\"\n#include \"guest_int.h\"\n\n");
     let _ = writeln!(out, "void {}(GuestState* s, uint8_t* mem, size_t mem_len) {{", opts.function_name);
     out.push_str("    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }\n");
     out.push_str("    uint16_t ax = s->ax;\n");
@@ -627,7 +628,14 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                     _ => { let _ = writeln!(out, "      s->ax=ax; s->halted=1; s->error_code=2; return; }} /* unsupported ALU ea,r16 */"); }
                 }
             }
-            IrOp::IntImm8 { imm } => { let _ = writeln!(out, "    // INT 0x{imm:02X} not modeled"); out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00CD; return;\n"); continue; }
+            IrOp::IntImm8 { imm } => {
+                let _ = writeln!(out, "    // INT 0x{imm:02X} (hook; fail-closed if unhandled). Sync AX/state in+out for handler.");
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                let _ = writeln!(out, "    {{ s->ax=ax; int _ih = guest_int(s, mem, (uint32_t)mem_len, 0x{imm:02X}u); ax=s->ax; if (!_ih) {{ s->halted=1; s->error_code=0x00CD; return; }} }}");
+                let next = ins.source_offset.wrapping_add(ins.source_len);
+                let _ = writeln!(out, "    goto loc_{next:04X};");
+                continue;
+            }
             IrOp::CallFarConst { target_offset, return_offset, seg, off } => {
                 let _ = writeln!(out, "    /* BLOCKED: constant CALL FAR {seg:04X}:{off:04X} (linear 0x{target_offset:04X}, return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
@@ -775,9 +783,13 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    {{ uint16_t sv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&sv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} int32_t r=(int32_t)(int16_t)({dv})*(int32_t)(int16_t)sv; {dv}=(uint16_t)r; s->cf=!((r>=-32768)&&(r<=32767)); s->of=s->cf; s->af_defined=0; }}");
             }
             IrOp::SegOverride { seg } => {
-                let _ = writeln!(out, "    // segment override 0x{seg:02X} not modeled");
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
-                continue;
+                let sv = match *seg { 0x26=>"s->es", 0x2E=>"s->cs", 0x36=>"s->ss", 0x3E=>"s->ds", _=>"" };
+                if sv.is_empty() {
+                    let _ = writeln!(out, "    // unsupported segment override 0x{seg:02X}");
+                    out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
+                    continue;
+                }
+                let _ = writeln!(out, "    s->seg_ovr = {sv}; s->seg_ovr_active = 1; /* segment override */");
             }
             IrOp::Nop => { /* no-op */ }
             IrOp::PushImm16 { imm } => {
@@ -978,6 +990,9 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::Sti => { out.push_str("    guest_irq_sti(s);\n"); }
             IrOp::Clc => { out.push_str("    s->cf=0;\n"); }
             IrOp::Stc => { out.push_str("    s->cf=1;\n"); }
+        }
+        if !matches!(ins.op, IrOp::SegOverride{..}) {
+            out.push_str("    s->seg_ovr_active = 0;\n");
         }
         out.push_str("    guest_irq_instruction_retired(s);\n");
         let next = ins.source_offset.wrapping_add(ins.source_len);

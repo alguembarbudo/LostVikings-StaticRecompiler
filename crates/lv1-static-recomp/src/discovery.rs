@@ -114,7 +114,12 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     let flow = ins.instr.clone();
                     result.instructions.insert(pc, ins);
                     match flow {
-                        Instr::RetNear | Instr::RetImm16{..} | Instr::RetFar | Instr::RetfImm16{..} | Instr::Iret | Instr::IntImm8{..} | Instr::Wait | Instr::Hlt => break,
+                        Instr::RetNear | Instr::RetImm16{..} | Instr::RetFar | Instr::RetfImm16{..} | Instr::Iret | Instr::Hlt => break,
+                        Instr::IntImm8{..} | Instr::Wait => {
+                            // INT/WAIT may return/fall through in real execution (handler/CPU resumes).
+                            result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
+                            pc = next;
+                        }
                         Instr::CallFar{off,seg} => {
                             let linear = ((seg as u32) << 4) + (off as u32);
                             if linear <= (u16::MAX as u32) && (linear as usize) < image.len() {
