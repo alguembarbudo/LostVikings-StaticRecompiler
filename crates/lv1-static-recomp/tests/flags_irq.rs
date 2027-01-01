@@ -18,7 +18,7 @@ fn decode_and_lower_cli_sti_clc_stc() {
     assert!(matches!(irp.instrs[1].op, IrOp::Sti));
     assert!(matches!(irp.instrs[2].op, IrOp::Clc));
     assert!(matches!(irp.instrs[3].op, IrOp::Stc));
-    let c = codegen_c::generate_c(&irp, &codegen_c::CodegenOptions{ function_name:"f".into(), entry_offset:0x100, allow_call_failfast_stub:false }).unwrap();
+    let c = codegen_c::generate_c(&irp, &codegen_c::CodegenOptions{ function_name:"f".into(), entry_offset:0x100, allow_call_failfast_stub:false, emit_real_calls:false }).unwrap();
     assert!(c.contains("guest_irq_cli"));
     assert!(c.contains("guest_irq_sti"));
     assert!(c.contains("guest_irq_instruction_retired"));

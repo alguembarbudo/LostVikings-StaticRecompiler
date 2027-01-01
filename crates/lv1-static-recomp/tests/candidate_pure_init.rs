@@ -21,7 +21,7 @@ fn check(name:&str, start:u16, end:u16, bytes:&[u8], expect_n:usize) {
     assert_eq!(irp.start_offset, start);
     assert_eq!(irp.instrs.len(), expect_n);
     assert!(matches!(irp.instrs.last().unwrap().op, IrOp::RetNear));
-    let c = codegen_c::generate_c(&irp, &codegen_c::CodegenOptions{ function_name: name.into(), entry_offset:start, allow_call_failfast_stub:false }).unwrap_or_else(|e| panic!("{name} c: {e}"));
+    let c = codegen_c::generate_c(&irp, &codegen_c::CodegenOptions{ function_name: name.into(), entry_offset:start, allow_call_failfast_stub:false, emit_real_calls:false }).unwrap_or_else(|e| panic!("{name} c: {e}"));
     assert!(c.contains("guest_ret_near"));
     let asm = codegen_aarch64::generate_aarch64(&irp, &codegen_aarch64::AArch64Options{ function_name: name.into(), entry_offset:start, allow_call_failfast_stub:false }).unwrap_or_else(|e| panic!("{name} asm: {e}"));
     assert!(asm.contains(&format!(".global {name}")));

@@ -398,7 +398,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             | IrOp::XchgReg8Reg8{..} | IrOp::XchgEa8Reg8{..}
             | IrOp::MovzxReg16Rm8Reg{..} | IrOp::MovzxReg16Rm8Mem{..} | IrOp::MovzxReg16Rm16Reg{..} | IrOp::MovzxReg16Rm16Mem{..}
             | IrOp::UnaryReg16{..} | IrOp::UnaryEa16{..} | IrOp::UnaryReg8{..} | IrOp::UnaryEa8{..}
-            | IrOp::CallIndirect | IrOp::JmpIndirect
+            | IrOp::CallEa16{..} | IrOp::CallReg16{..} | IrOp::JmpEa16{..} | IrOp::JmpReg16{..}
             | IrOp::Unsupported { .. } => {
                 out.push_str("    // unsupported op (C path supported/fail-closed)\n");
                 emit_irq_retired(&mut out, irq_id); irq_id += 1;
@@ -483,7 +483,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::CallFarConst{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::CallFarConst{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallEa16{..} | IrOp::CallReg16{..} | IrOp::JmpEa16{..} | IrOp::JmpReg16{..})
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, ".Lloc_{end:04X}:");

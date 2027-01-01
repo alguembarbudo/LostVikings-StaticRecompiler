@@ -32,7 +32,7 @@ fn lower_candidate_b_ops() {
 #[test]
 fn emit_c_candidate_b() {
     let irp = lower_candidate_b().expect("lower");
-    let opts = codegen_c::CodegenOptions { function_name: "candidate_b".into(), entry_offset: CANDIDATE_B_START, allow_call_failfast_stub: false };
+    let opts = codegen_c::CodegenOptions { function_name: "candidate_b".into(), entry_offset: CANDIDATE_B_START, allow_call_failfast_stub: false, emit_real_calls: false };
     let c = codegen_c::generate_c(&irp, &opts).expect("emit c");
     assert!(c.contains("void candidate_b(GuestState* s"));
     assert!(c.contains("guest_write8(mem, mem_len, s->ds, 0x032E, 0x00u)"));

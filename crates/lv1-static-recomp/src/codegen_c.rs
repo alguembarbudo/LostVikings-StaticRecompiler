@@ -14,10 +14,12 @@ pub struct CodegenOptions {
     pub function_name: String,
     pub entry_offset: u16,
     pub allow_call_failfast_stub: bool,
+    /// Emit real CALL/RET using guest stack + dispatch (for whole-graph recompilation).
+    pub emit_real_calls: bool,
 }
 impl Default for CodegenOptions {
     fn default() -> Self {
-        Self { function_name: "candidate_a".into(), entry_offset: 0x2352, allow_call_failfast_stub: false }
+        Self { function_name: "candidate_a".into(), entry_offset: 0x2352, allow_call_failfast_stub: false, emit_real_calls: false }
     }
 }
 
@@ -65,7 +67,7 @@ fn ea_seg(ea: &crate::ir::Ea) -> &'static str {
 pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, CodegenError> {
     for ins in &program.instrs {
         if let IrOp::CallRel16 { target_offset, .. } = ins.op {
-            if !opts.allow_call_failfast_stub {
+            if !opts.allow_call_failfast_stub && !opts.emit_real_calls {
                 return Err(CodegenError { reason: format!(
                     "unsupported CALL rel16 to 0x{target_offset:04X} at source 0x{:04X} (callee contract unresolved). Use allow_call_failfast_stub only for explicit blocked-path harness.",
                     ins.source_offset
@@ -81,6 +83,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
     let _ = writeln!(out, "void {}(GuestState* s, uint8_t* mem, size_t mem_len) {{", opts.function_name);
     out.push_str("    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }\n");
     out.push_str("    uint16_t ax = s->ax;\n");
+    if opts.emit_real_calls { out.push_str("    uint32_t pc = 0;\n"); }
     let _ = writeln!(out, "    goto loc_{:04X};", opts.entry_offset);
 
     for ins in &program.instrs {
@@ -776,22 +779,22 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 continue;
             }
             IrOp::InAlImm8 { imm } => {
-                let _ = writeln!(out, "    {{ uint8_t v=0; if(!guest_io_read8(s,0x{imm:02X}u,&v)){{s->ax=ax;return;}} ax=(uint16_t)((ax&0xFF00u)|v); }}");
+                let _ = writeln!(out, "    {{ if (!s->io) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint8_t v=0; int rc=(int)guest_io_in8(s->io,0x{imm:02X}u,&v); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} ax=(uint16_t)((ax&0xFF00u)|v); }}");
             }
-            IrOp::InAxImm8 { imm } => {
-                let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_io_read16(s,0x{imm:02X}u,&v)){{s->ax=ax;return;}} ax=v; }}");
+            IrOp::InAxImm8 { .. } => {
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* IN AX,imm8: 16-bit port IO not supported */\n");
             }
             IrOp::InAxDx => {
-                out.push_str("    { uint16_t v=0; if(!guest_io_read16(s,s->dx,&v)){s->ax=ax;return;} ax=v; }\n");
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* IN AX,DX: 16-bit port IO not supported */\n");
             }
             IrOp::OutImm8Al { imm } => {
-                let _ = writeln!(out, "    if(!guest_io_write8(s,0x{imm:02X}u,(uint8_t)(ax&0xFFu))){{s->ax=ax;return;}}");
+                let _ = writeln!(out, "    {{ if (!s->io) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} int rc=(int)guest_io_out8(s->io,0x{imm:02X}u,(uint8_t)(ax&0xFFu)); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} }}");
             }
-            IrOp::OutImm8Ax { imm } => {
-                let _ = writeln!(out, "    if(!guest_io_write16(s,0x{imm:02X}u,ax)){{s->ax=ax;return;}}");
+            IrOp::OutImm8Ax { .. } => {
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* OUT imm8,AX: 16-bit port IO not supported */\n");
             }
             IrOp::OutDxAx => {
-                out.push_str("    if(!guest_io_write16(s,s->dx,ax)){s->ax=ax;return;}\n");
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* OUT DX,AX: 16-bit port IO not supported */\n");
             }
             IrOp::XchgReg8Reg8 { dst, src } => {
                 let get = |r:&crate::ir::Reg8| match r { crate::ir::Reg8::AL=>"ax&0xFFu".to_string(), crate::ir::Reg8::AH=>"(ax>>8)&0xFFu".to_string(), crate::ir::Reg8::CL=>"s->cx&0xFFu".to_string(), crate::ir::Reg8::CH=>"(s->cx>>8)&0xFFu".to_string(), crate::ir::Reg8::DL=>"s->dx&0xFFu".to_string(), crate::ir::Reg8::DH=>"(s->dx>>8)&0xFFu".to_string(), crate::ir::Reg8::BL=>"s->bx&0xFFu".to_string(), crate::ir::Reg8::BH=>"(s->bx>>8)&0xFFu".to_string() };
@@ -884,12 +887,24 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                     _ => { let _ = writeln!(out, "    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported unary8 ea */"); }
                 }
             }
-            IrOp::CallIndirect => {
-                out.push_str("    // indirect CALL not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00FF; return;\n");
+            IrOp::CallEa16 { ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t tgt=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&tgt)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} guest_irq_instruction_retired(s); if(!guest_push16(s,mem,mem_len,0x{:04X}u)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} pc=tgt; goto dispatch; }}", ins.source_offset.wrapping_add(ins.source_len));
                 continue;
             }
-            IrOp::JmpIndirect => {
-                out.push_str("    // indirect JMP not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00FF; return;\n");
+            IrOp::CallReg16 { reg } => {
+                let rv = match reg { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t tgt={rv}; guest_irq_instruction_retired(s); if(!guest_push16(s,mem,mem_len,0x{:04X}u)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} pc=tgt; goto dispatch; }}", ins.source_offset.wrapping_add(ins.source_len));
+                continue;
+            }
+            IrOp::JmpEa16 { ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let _ = writeln!(out, "    {{ uint16_t tgt=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&tgt)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} guest_irq_instruction_retired(s); pc=tgt; goto dispatch; }}");
+                continue;
+            }
+            IrOp::JmpReg16 { reg } => {
+                let rv = match reg { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t tgt={rv}; guest_irq_instruction_retired(s); pc=tgt; goto dispatch; }}");
                 continue;
             }
             IrOp::Unsupported { name } => {
@@ -898,20 +913,33 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 continue;
             }
             IrOp::CallRel16 { target_offset, return_offset } => {
-                let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=1; return;\n");
+                if opts.emit_real_calls {
+                    let _ = writeln!(out, "    if (!guest_push16(s, mem, mem_len, 0x{return_offset:04X}u)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }}");
+                    let _ = writeln!(out, "    goto loc_{target_offset:04X};");
+                } else {
+                    let _ = writeln!(out, "    /* BLOCKED: unresolved CALL to 0x{target_offset:04X} (return 0x{return_offset:04X}) */");
+                    out.push_str("    s->ax=ax; s->halted=1; s->error_code=1; return;\n");
+                }
                 continue;
             }
             IrOp::RetNear => {
-                out.push_str("    s->ax=ax;\n");
-                out.push_str("    if (!guest_ret_near(s, mem, mem_len)) return;\n");
-                out.push_str("    guest_irq_instruction_retired(s);\n");
-                out.push_str("    return;\n");
+                if opts.emit_real_calls {
+                    out.push_str("    { uint16_t ret_ip=0; if (!guest_pop16(s, mem, mem_len, &ret_ip)) { s->ax=ax; s->halted=1; s->error_code=2; return; } s->ax=ax; guest_irq_instruction_retired(s); pc=ret_ip; goto dispatch; }\n");
+                } else {
+                    out.push_str("    s->ax=ax;\n");
+                    out.push_str("    if (!guest_ret_near(s, mem, mem_len)) return;\n");
+                    out.push_str("    guest_irq_instruction_retired(s);\n");
+                    out.push_str("    return;\n");
+                }
                 continue;
             }
             IrOp::RetImm16 { imm } => {
-                let _ = writeln!(out, "    s->ax=ax; if (!guest_ret_near(s, mem, mem_len)) return; s->sp = (uint16_t)(s->sp + 0x{imm:04X}u); guest_irq_instruction_retired(s); return;");
+                if opts.emit_real_calls {
+                    let _ = writeln!(out, "    {{ uint16_t ret_ip=0; if (!guest_pop16(s, mem, mem_len, &ret_ip)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} s->sp = (uint16_t)(s->sp + 0x{imm:04X}u); s->ax=ax; guest_irq_instruction_retired(s); pc=ret_ip; goto dispatch; }}");
+                } else {
+                    let _ = writeln!(out, "    s->ax=ax; if (!guest_ret_near(s, mem, mem_len)) return; s->sp = (uint16_t)(s->sp + 0x{imm:04X}u); guest_irq_instruction_retired(s); return;");
+                }
                 continue;
             }
             IrOp::Cli => { out.push_str("    guest_irq_cli(s);\n"); }
@@ -927,12 +955,21 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::CallFarConst{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::CallFarConst{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallEa16{..} | IrOp::CallReg16{..} | IrOp::JmpEa16{..} | IrOp::JmpReg16{..})
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");
     }
     out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return;\n");
+    if opts.emit_real_calls {
+        out.push_str("dispatch:\n");
+        out.push_str("    switch (pc & 0xFFFFu) {\n");
+        for ins in &program.instrs {
+            let _ = writeln!(out, "        case 0x{:04X}u: goto loc_{:04X};", ins.source_offset, ins.source_offset);
+        }
+        out.push_str("        default: s->ax=ax; s->ip=(uint16_t)pc; s->halted=1; s->error_code=2; return; /* unknown dispatch target */\n");
+        out.push_str("    }\n");
+    }
     out.push_str("}\n");
     Ok(out)
 }

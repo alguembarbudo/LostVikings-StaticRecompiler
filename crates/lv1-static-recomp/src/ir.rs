@@ -164,8 +164,10 @@ pub enum IrOp {
     UnaryEa16 { op: u8, ea: Ea },
     UnaryReg8 { op: u8, reg: Reg8 },
     UnaryEa8 { op: u8, ea: Ea },
-    CallIndirect,
-    JmpIndirect,
+    CallEa16 { ea: Ea },
+    CallReg16 { reg: Reg16 },
+    JmpEa16 { ea: Ea },
+    JmpReg16 { reg: Reg16 },
 
 
 
@@ -453,8 +455,10 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::Wait => IrOp::Wait,
             Instr::Hlt => IrOp::Hlt,
             Instr::UnsupportedOp { name } => IrOp::Unsupported { name },
-            Instr::CallRm16 { .. } => IrOp::CallIndirect,
-            Instr::JmpRm16 { .. } => IrOp::JmpIndirect,
+            Instr::CallRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::CallEa16 { ea: map_ea(ea) },
+            Instr::CallRm16 { rm: crate::decoder::Rm16::Reg(r) } => IrOp::CallReg16 { reg: map_reg(r) },
+            Instr::JmpRm16 { rm: crate::decoder::Rm16::Mem(ea) } => IrOp::JmpEa16 { ea: map_ea(ea) },
+            Instr::JmpRm16 { rm: crate::decoder::Rm16::Reg(r) } => IrOp::JmpReg16 { reg: map_reg(r) },
             Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Reg(reg) } => IrOp::UnaryReg16 { op:*op, reg: map_reg(reg) },
             Instr::UnaryRm16 { op, rm: crate::decoder::Rm16::Mem(ea) } => IrOp::UnaryEa16 { op:*op, ea: map_ea(ea) },
             Instr::UnaryRm8 { op, rm: crate::decoder::Rm8::Reg(reg) } => IrOp::UnaryReg8 { op:*op, reg: map_reg8(reg) },

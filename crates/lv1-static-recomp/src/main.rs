@@ -167,7 +167,7 @@ fn main() {
                 let (buf, start, end, name) = load_input(&args)?;
                 let decoded = decoder::decode_range(&buf, start, end).map_err(|e| e.to_string())?;
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
-                let opts = codegen_c::CodegenOptions { function_name: name, entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
+                let opts = codegen_c::CodegenOptions { function_name: name, entry_offset: start, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub"), emit_real_calls: get_flag(&args, "--emit-real-calls") };
                 codegen_c::generate_c(&irp, &opts).map_err(|e| e.to_string())
             }
             "emit-aarch64" => {
@@ -192,18 +192,11 @@ fn main() {
                 }
                 if roots.is_empty() { return Err("no in-range roots".into()); }
                 let d = discovery::discover(&load, &roots);
-                // keep first instruction per offset and skip overlapping bytes (keep earlier-starting)
-                let mut covered: std::collections::BTreeSet<u16> = std::collections::BTreeSet::new();
-                let mut decoded: Vec<decoder::DecodedInstr> = Vec::new();
-                for ins in d.instructions.values() {
-                    let mut overlaps = false;
-                    for b in 0..ins.len { if covered.contains(&ins.offset.wrapping_add(b)) { overlaps = true; break; } }
-                    if overlaps { continue; }
-                    for b in 0..ins.len { covered.insert(ins.offset.wrapping_add(b)); }
-                    decoded.push(ins.clone());
-                }
+                // Emit all discovered instructions (including overlap entries). Overlaps are real x86
+                // control-flow targets in this binary; skipping them would create missing labels.
+                let decoded: Vec<decoder::DecodedInstr> = d.instructions.values().cloned().collect();
                 let irp = ir::lower(&decoded).map_err(|e| e.to_string())?;
-                let opts = codegen_c::CodegenOptions { function_name: "discovered_entry".to_string(), entry_offset: roots[0].offset, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub") };
+                let opts = codegen_c::CodegenOptions { function_name: "discovered_entry".to_string(), entry_offset: roots[0].offset, allow_call_failfast_stub: get_flag(&args, "--allow-call-stub"), emit_real_calls: get_flag(&args, "--emit-real-calls") };
                 let c = codegen_c::generate_c(&irp, &opts).map_err(|e| e.to_string())?;
                 if let Some(pth) = out_path {
                     std::fs::write(&pth, &c).map_err(|e| format!("write {pth}: {e}"))?;
