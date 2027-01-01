@@ -315,9 +315,41 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 };
                 let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {body} }}");
             }
-            IrOp::ShiftEa16Imm8 { .. } | IrOp::ShiftEa16Cl { .. } | IrOp::ShiftEa8Imm8 { .. } | IrOp::ShiftEa8Cl { .. } => {
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* shift EA mem not yet in C codegen */\n");
-                continue;
+            IrOp::ShiftEa16Imm8 { ea, op, count } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea); let cnt = *count & 0x1F;
+                match *op {
+                    4 => { let _ = writeln!(out, "    {{ uint16_t a=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c={cnt}; uint16_t rr=a; if(c>0){{ rr=(uint16_t)(a<<c); s->cf=(uint8_t)((a>>(16-c))&1); s->of=(uint8_t)(((rr>>15)^s->cf)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write16(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    5 => { let _ = writeln!(out, "    {{ uint16_t a=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c={cnt}; uint16_t rr=a; if(c>0){{ rr=(uint16_t)(a>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=(uint8_t)((a>>15)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write16(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    7 => { let _ = writeln!(out, "    {{ uint16_t a=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c={cnt}; uint16_t rr=a; if(c>0){{ rr=(uint16_t)(((int16_t)a)>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=0; s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write16(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    _ => { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported shift EA16 imm op */\n"); continue; }
+                }
+            }
+            IrOp::ShiftEa16Cl { ea, op } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                match *op {
+                    4 => { let _ = writeln!(out, "    {{ uint16_t a=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c=(uint8_t)(s->cx&0x1Fu); uint16_t rr=a; if(c>0){{ rr=(uint16_t)(a<<c); s->cf=(uint8_t)((a>>(16-c))&1); s->of=(uint8_t)(((rr>>15)^s->cf)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write16(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    5 => { let _ = writeln!(out, "    {{ uint16_t a=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c=(uint8_t)(s->cx&0x1Fu); uint16_t rr=a; if(c>0){{ rr=(uint16_t)(a>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=(uint8_t)((a>>15)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write16(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    7 => { let _ = writeln!(out, "    {{ uint16_t a=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c=(uint8_t)(s->cx&0x1Fu); uint16_t rr=a; if(c>0){{ rr=(uint16_t)(((int16_t)a)>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=0; s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write16(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    _ => { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported shift EA16 CL op */\n"); continue; }
+                }
+            }
+            IrOp::ShiftEa8Imm8 { ea, op, count } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea); let cnt = *count & 0x1F;
+                match *op {
+                    4 => { let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c={cnt}; uint8_t rr=a; if(c>0){{ rr=(uint8_t)(a<<c); s->cf=(uint8_t)((a>>(8-c))&1); s->of=(uint8_t)(((rr>>7)^s->cf)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write8(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    5 => { let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c={cnt}; uint8_t rr=a; if(c>0){{ rr=(uint8_t)(a>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=(uint8_t)((a>>7)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write8(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    7 => { let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c={cnt}; uint8_t rr=a; if(c>0){{ rr=(uint8_t)(((int8_t)a)>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=0; s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write8(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    _ => { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported shift EA8 imm op */\n"); continue; }
+                }
+            }
+            IrOp::ShiftEa8Cl { ea, op } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                match *op {
+                    4 => { let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c=(uint8_t)(s->cx&0x1Fu); uint8_t rr=a; if(c>0){{ rr=(uint8_t)(a<<c); s->cf=(uint8_t)((a>>(8-c))&1); s->of=(uint8_t)(((rr>>7)^s->cf)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write8(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    5 => { let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c=(uint8_t)(s->cx&0x1Fu); uint8_t rr=a; if(c>0){{ rr=(uint8_t)(a>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=(uint8_t)((a>>7)&1); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write8(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    7 => { let _ = writeln!(out, "    {{ uint8_t a=0; uint16_t ea={ea_e}; if(!guest_read8(mem,mem_len,{seg},ea,&a)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t c=(uint8_t)(s->cx&0x1Fu); uint8_t rr=a; if(c>0){{ rr=(uint8_t)(((int8_t)a)>>c); s->cf=(uint8_t)((a>>(c-1))&1); s->of=0; s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; if(!guest_write8(mem,mem_len,{seg},ea,rr)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }} }}"); }
+                    _ => { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported shift EA8 CL op */\n"); continue; }
+                }
             }
             IrOp::MovEa16ToSreg { sreg, ea } => {
                 let ea_e = ea_expr(ea); let seg = ea_seg(ea);
