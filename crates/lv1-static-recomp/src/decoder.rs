@@ -505,6 +505,20 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
                     if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 66 modrm".into()});}
                     let modrm=bytes[i+2]; let (_rm,l)=decode_rm16(bytes,i+1,modrm)?; ((1+l) as u16, "32-bit modrm op")
                 }
+                0x0F => {
+                    // 66 0F xx ... (32-bit extended). Decode length best-effort by reusing 0F decoder on the inner bytes? 
+                    // Fallback: fail-closed as unsupported instruction (not decode failure) by parsing common modrm forms.
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 66 0F".into()});}
+                    let b2 = bytes[i+2];
+                    // Most 0F xx forms are modrm; some are Jcc near (80..8F) with rel16.
+                    let len: u16 = match b2 {
+                        0x80..=0x8F => 6, // 66 0F 8x disp16
+                        0xA4 | 0xAC => { let modrm=bytes[i+3]; let (_rm,l)=decode_rm16(bytes,i+2,modrm)?; (2+l+1) as u16 } // shld imm8
+                        0xA5 | 0xAD => { let modrm=bytes[i+3]; let (_rm,l)=decode_rm16(bytes,i+2,modrm)?; (2+l) as u16 }
+                        _ => { let modrm=bytes[i+3]; let (_rm,l)=decode_rm16(bytes,i+2,modrm)?; (2+l) as u16 }
+                    };
+                    return Ok(DecodedInstr{offset,len,bytes:bytes[i..i+len as usize].to_vec(),instr:Instr::UnsupportedOp{name:"66 0F 32-bit op"}});
+                }
                 _ => return Err(DecodeError{offset,byte:b0,reason:format!("unsupported operand-size prefix 0x66 {:02X}", b1)}),
             };
             return Ok(DecodedInstr{offset,len,bytes:bytes[i..i+len as usize].to_vec(),instr:Instr::UnsupportedOp{name}});
@@ -647,12 +661,6 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let modrm=bytes[i+1]; let op=(modrm>>3)&7; let (rm,len)=decode_rm8(bytes,i,modrm)?;
             let imm=bytes[i+len];
             Ok(DecodedInstr{offset,len:(len+1) as u16,bytes:bytes[i..i+len+1].to_vec(),instr:Instr::ShiftRm8Imm8{rm,op,count:imm}})
-        }
-        0xC1 => {
-            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated C1".into()});}
-            let modrm=bytes[i+1]; let op=(modrm>>3)&7; let (rm,len)=decode_rm16(bytes,i,modrm)?;
-            let imm=bytes[i+len];
-            Ok(DecodedInstr{offset,len:(len+1) as u16,bytes:bytes[i..i+len+1].to_vec(),instr:Instr::ShiftRm16Imm8{rm,op,count:imm}})
         }
         0xD0 => {
             if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated D0".into()});}
@@ -846,6 +854,16 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0xAD => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Lodsw}),
         0xAE => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Scasb}),
         0xAF => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Scasw}),
+        0xF2 => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated REPNE prefix".into()});}
+            match bytes[i+1] {
+                0xA6 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPNE CMPSB"}}),
+                0xA7 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPNE CMPSW"}}),
+                0xAE => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPNE SCASB"}}),
+                0xAF => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPNE SCASW"}}),
+                b1 => Err(DecodeError{offset,byte:b0,reason:format!("unsupported REPNE prefix 0xF2 {:02X}", b1)}),
+            }
+        }
         0xF3 => {
             if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated REP prefix".into()});}
             match bytes[i+1] {
@@ -853,6 +871,10 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
                 0xAB => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepStosw}),
                 0xA4 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepMovsb}),
                 0xA5 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::RepMovsw}),
+                0xA6 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPE CMPSB"}}),
+                0xA7 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPE CMPSW"}}),
+                0xAE => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPE SCASB"}}),
+                0xAF => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::UnsupportedOp{name:"REPE SCASW"}}),
                 0x66 => {
                     if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated F3 66 prefix".into()});}
                     match bytes[i+2] {
@@ -866,6 +888,7 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
                 b1 => Err(DecodeError{offset,byte:b0,reason:format!("unsupported REP prefix 0xF3 {:02X}", b1)}),
             }
         }
+        0xCC => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::IntImm8{imm:3}}),
         0xCD => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated INT imm8".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::IntImm8{imm:bytes[i+1]}}) }
         0x9A => { if i+5>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated CALL far".into()});} let off=u16::from_le_bytes([bytes[i+1],bytes[i+2]]); let seg=u16::from_le_bytes([bytes[i+3],bytes[i+4]]); Ok(DecodedInstr{offset,len:5,bytes:bytes[i..i+5].to_vec(),instr:Instr::CallFar{off,seg}}) }
         0x9C => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Pushf}),

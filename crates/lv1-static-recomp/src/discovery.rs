@@ -82,7 +82,19 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     result.instructions.insert(pc, ins);
                     match flow {
                         Instr::RetNear | Instr::RetImm16{..} | Instr::RetFar | Instr::RetfImm16{..} | Instr::Iret | Instr::IntImm8{..} | Instr::Wait | Instr::Hlt => break,
-                        Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
+                        Instr::CallFar{off,seg} => {
+                            let linear = ((seg as u32) << 4) + (off as u32);
+                            if linear <= (u16::MAX as u32) && (linear as usize) < image.len() {
+                                let target = linear as u16;
+                                result.edges.push(Edge{source:pc,target,kind:EdgeKind::DirectCall});
+                                result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
+                                if queued.insert(target) { queue.push_back(target); }
+                                pc = next;
+                            } else {
+                                result.unresolved_indirect.push(pc);
+                                break;
+                            }
+                        }
                         Instr::CallRm16{..} => {
                             result.unresolved_indirect.push(pc);
                             // unknown callee; assume it may return to fallthrough

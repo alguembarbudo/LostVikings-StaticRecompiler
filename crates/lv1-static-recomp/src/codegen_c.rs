@@ -198,12 +198,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    if (s->cx == 0) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
                 continue;
             }
-            IrOp::Loope { target_offset, fallthrough_offset } => {
-                out.push_str("    s->cx = (uint16_t)(s->cx - 1u);\n");
-                out.push_str("    guest_irq_instruction_retired(s);\n");
-                let _ = writeln!(out, "    if (s->cx != 0 && s->zf) goto loc_{target_offset:04X}; else goto loc_{fallthrough_offset:04X};");
-                continue;
-            }
+
             IrOp::Jmp { target_offset } => {
                 out.push_str("    guest_irq_instruction_retired(s);\n");
                 let _ = writeln!(out, "    goto loc_{target_offset:04X};");
@@ -556,6 +551,12 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 }
             }
             IrOp::IntImm8 { imm } => { let _ = writeln!(out, "    // INT 0x{imm:02X} not modeled"); out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00CD; return;\n"); continue; }
+            IrOp::CallFarConst { target_offset, return_offset, seg, off } => {
+                let _ = writeln!(out, "    /* BLOCKED: constant CALL FAR {seg:04X}:{off:04X} (linear 0x{target_offset:04X}, return 0x{return_offset:04X}) */");
+                out.push_str("    guest_irq_instruction_retired(s);\n");
+                out.push_str("    s->ax=ax; s->halted=1; s->error_code=1; return;\n");
+                continue;
+            }
             IrOp::CallFar { off, seg } => { let _ = writeln!(out, "    // CALL FAR {seg:04X}:{off:04X} not modeled"); out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x009A; return;\n"); continue; }
             IrOp::RetFar => { out.push_str("    // RETF not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CB; return;\n"); continue; }
             IrOp::Iret => { out.push_str("    // IRET not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CF; return;\n"); continue; }
@@ -884,7 +885,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::CallFarConst{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

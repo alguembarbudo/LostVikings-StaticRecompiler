@@ -98,6 +98,7 @@ pub enum IrOp {
     AluAlImm8 { op: u8, imm: u8 },
     IntImm8 { imm: u8 },
     CallFar { off: u16, seg: u16 },
+    CallFarConst { target_offset: u16, return_offset: u16, seg: u16, off: u16 },
     RetFar,
     Iret,
     Cld,
@@ -360,7 +361,14 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             },
             Instr::AluAlImm8 { op, imm } => IrOp::AluAlImm8 { op:*op, imm:*imm },
             Instr::IntImm8 { imm } => IrOp::IntImm8 { imm:*imm },
-            Instr::CallFar { off, seg } => IrOp::CallFar { off:*off, seg:*seg },
+            Instr::CallFar { off, seg } => {
+                let linear = ((*seg as u32) << 4) + (*off as u32);
+                if linear <= (u16::MAX as u32) {
+                    IrOp::CallFarConst { target_offset: linear as u16, return_offset: d.offset.wrapping_add(d.len), seg:*seg, off:*off }
+                } else {
+                    IrOp::CallFar { off:*off, seg:*seg }
+                }
+            },
             Instr::RetFar => IrOp::RetFar,
             Instr::Iret => IrOp::Iret,
             Instr::Cld => IrOp::Cld,
