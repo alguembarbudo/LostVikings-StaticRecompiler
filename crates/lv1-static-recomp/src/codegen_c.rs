@@ -666,6 +666,18 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::Leave => {
                 out.push_str("    s->sp = s->bp; { uint16_t v=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->bp=v; s->sp=(uint16_t)(s->sp+2); }\n");
             }
+            IrOp::Pushf => {
+                out.push_str("    { uint16_t f=0x0002u; if(s->cf) f|=0x0001u; if(s->pf) f|=0x0004u; if(s->af_defined && s->af) f|=0x0010u; if(s->zf) f|=0x0040u; if(s->sf) f|=0x0080u; if(s->iflag) f|=0x0200u; if(s->df) f|=0x0400u; if(s->of) f|=0x0800u; s->sp=(uint16_t)(s->sp-2); if(!guest_write16(mem,mem_len,s->ss,s->sp,f)){s->ax=ax;s->halted=1;s->error_code=2;return;} }\n");
+            }
+            IrOp::Popf => {
+                out.push_str("    { uint16_t f=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&f)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->sp=(uint16_t)(s->sp+2); s->cf=(uint8_t)(f&1u); s->pf=(uint8_t)((f>>2)&1u); s->af=(uint8_t)((f>>4)&1u); s->af_defined=1; s->zf=(uint8_t)((f>>6)&1u); s->sf=(uint8_t)((f>>7)&1u); s->iflag=(uint8_t)((f>>9)&1u); s->df=(uint8_t)((f>>10)&1u); s->of=(uint8_t)((f>>11)&1u); }\n");
+            }
+            IrOp::Aam { imm } => {
+                let _ = writeln!(out, "    {{ uint8_t base=0x{imm:02X}u; if(base==0){{s->ax=ax;s->halted=1;s->error_code=0x00DE;return;}} uint8_t al=(uint8_t)(ax&0xFFu); uint8_t ah=(uint8_t)(al/base); uint8_t al2=(uint8_t)(al%base); ax=(uint16_t)(((uint16_t)ah<<8)|al2); s->zf=(al2==0); s->sf=(uint8_t)(al2>>7); uint8_t p=al2; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; }}");
+            }
+            IrOp::Aad { imm } => {
+                let _ = writeln!(out, "    {{ uint8_t base=0x{imm:02X}u; uint8_t al=(uint8_t)((uint8_t)(ax&0xFFu) + (uint8_t)(((uint8_t)(ax>>8))*base)); ax=(uint16_t)al; s->zf=(al==0); s->sf=(uint8_t)(al>>7); uint8_t p=al; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; }}");
+            }
             IrOp::ImulRegReg16 { dst, src } => {
                 let sv = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
                 let dv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
