@@ -597,6 +597,18 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             let modrm=bytes[i+1]; let op=(modrm>>3)&7; let (rm,len)=decode_rm16(bytes,i,modrm)?;
             Ok(DecodedInstr{offset,len:len as u16, bytes:bytes[i..i+len].to_vec(), instr:Instr::ShiftRm16Cl{rm,op}})
         }
+        0xC0 => {
+            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated C0".into()});}
+            let modrm=bytes[i+1]; let op=(modrm>>3)&7; let (rm,len)=decode_rm8(bytes,i,modrm)?;
+            let imm=bytes[i+len];
+            Ok(DecodedInstr{offset,len:(len+1) as u16,bytes:bytes[i..i+len+1].to_vec(),instr:Instr::ShiftRm8Imm8{rm,op,count:imm}})
+        }
+        0xC1 => {
+            if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated C1".into()});}
+            let modrm=bytes[i+1]; let op=(modrm>>3)&7; let (rm,len)=decode_rm16(bytes,i,modrm)?;
+            let imm=bytes[i+len];
+            Ok(DecodedInstr{offset,len:(len+1) as u16,bytes:bytes[i..i+len+1].to_vec(),instr:Instr::ShiftRm16Imm8{rm,op,count:imm}})
+        }
         0xD0 => {
             if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated D0".into()});}
             let modrm=bytes[i+1]; let op=(modrm>>3)&7; let (rm,len)=decode_rm8(bytes,i,modrm)?;
