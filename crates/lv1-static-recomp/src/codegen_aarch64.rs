@@ -52,6 +52,8 @@ const OFF_HALTED: u32 = 33;
 const OFF_ERROR_CODE: u32 = 34;
 const OFF_IFLAG: u32 = 36;
 const OFF_IRQ_SHADOW: u32 = 37;
+// io pointer is at offset 40 on AArch64 (padding after irq_shadow). df appended after io.
+const OFF_DF: u32 = 48;
 
 // AAPCS64 function-local register contract:
 // x19 = GuestState*, x20 = guest memory base, x21 = guest_mem_len,
@@ -384,7 +386,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             | IrOp::IncReg16 { .. } | IrOp::DecReg16 { .. } | IrOp::IncReg8 { .. } | IrOp::DecReg8 { .. } | IrOp::IncEa16 { .. } | IrOp::DecEa16 { .. } | IrOp::IncEa8 { .. } | IrOp::DecEa8 { .. } | IrOp::PushEa16 { .. }
             | IrOp::AluReg16Reg16 { .. } | IrOp::AluEa16Reg16 { .. } | IrOp::AluReg16Ea16 { .. } | IrOp::AluAxImm16 { .. }
             | IrOp::AluReg8Reg8 { .. } | IrOp::AluEa8Reg8 { .. } | IrOp::AluReg8Ea8 { .. } | IrOp::AluAlImm8 { .. }
-            | IrOp::IntImm8 { .. } | IrOp::CallFar { .. } | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::LeaReg16Ea { .. } | IrOp::Jcc { .. } | IrOp::StringOp { .. } | IrOp::SegOverride { .. } => {
+            | IrOp::IntImm8 { .. } | IrOp::CallFar { .. } | IrOp::RetFar | IrOp::Iret | IrOp::LeaReg16Ea { .. } | IrOp::Jcc { .. } | IrOp::StringOp { .. } | IrOp::Movs{..} | IrOp::Stos{..} | IrOp::Lods{..} | IrOp::Scas{..} | IrOp::Cmps{..} | IrOp::SegOverride { .. } => {
                 out.push_str("    // SREG/SHIFT/ALU-imm/EA (C path supported) not yet implemented in AArch64 asm emitter\n");
                 emit_irq_retired(&mut out, irq_id); irq_id += 1;
                 emit_fail(&mut out, 2);
@@ -424,6 +426,8 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
             }
             IrOp::Cli => { let _ = writeln!(out, "    mov w9, #0\n    strb w9, [x19, #{}]", OFF_IFLAG); }
             IrOp::Sti => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_IFLAG); let _ = writeln!(out, "    mov w9, #2\n    strb w9, [x19, #{}]", OFF_IRQ_SHADOW); }
+            IrOp::Cld => { let _ = writeln!(out, "    mov w9, #0\n    strb w9, [x19, #{}]", OFF_DF); }
+            IrOp::Std => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_DF); }
             IrOp::Clc => { let _ = writeln!(out, "    mov w9, #0\n    strb w9, [x19, #{}]", OFF_CF); }
             IrOp::Stc => { let _ = writeln!(out, "    mov w9, #1\n    strb w9, [x19, #{}]", OFF_CF); }
             IrOp::MovReg8Reg8 { dst, src } => {
@@ -479,7 +483,7 @@ pub fn generate_aarch64(program: &IrProgram, opts: &AArch64Options) -> Result<St
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, ".Lloc_{end:04X}:");

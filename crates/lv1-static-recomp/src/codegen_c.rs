@@ -559,8 +559,8 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::CallFar { off, seg } => { let _ = writeln!(out, "    // CALL FAR {seg:04X}:{off:04X} not modeled"); out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x009A; return;\n"); continue; }
             IrOp::RetFar => { out.push_str("    // RETF not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CB; return;\n"); continue; }
             IrOp::Iret => { out.push_str("    // IRET not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x00CF; return;\n"); continue; }
-            IrOp::Cld => { out.push_str("    // CLD not modeled (DF missing)\n    s->ax=ax; s->halted=1; s->error_code=0x00FC; return;\n"); continue; }
-            IrOp::Std => { out.push_str("    // STD not modeled (DF missing)\n    s->ax=ax; s->halted=1; s->error_code=0x00FD; return;\n"); continue; }
+            IrOp::Cld => { out.push_str("    s->df = 0;\n"); }
+            IrOp::Std => { out.push_str("    s->df = 1;\n"); }
             IrOp::LeaReg16Ea { dst, ea } => {
                 let ea_e = ea_expr(ea);
                 let set = match dst { crate::ir::Reg16::AX=>"ax = ea;", crate::ir::Reg16::CX=>"s->cx = ea;", crate::ir::Reg16::DX=>"s->dx = ea;", crate::ir::Reg16::BX=>"s->bx = ea;", crate::ir::Reg16::SP=>"s->sp = ea;", crate::ir::Reg16::BP=>"s->bp = ea;", crate::ir::Reg16::SI=>"s->si = ea;", crate::ir::Reg16::DI=>"s->di = ea;" };
@@ -570,6 +570,56 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    // {name} not modeled (DF/ES:DI/DS:SI not wired)");
                 out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x00A4; return;\n");
                 continue;
+            }
+            IrOp::Stos { w, rep } => {
+                let step: i32 = if *w { 2 } else { 1 };
+                let rep_open = if *rep { "while (s->cx != 0) { " } else { "{" };
+                let rep_close = if *rep { " s->cx--; }" } else { "}" };
+                if *w {
+                    let _ = writeln!(out, "    {rep_open}if(!guest_write16(mem,mem_len,s->es,s->di,ax)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} s->di = (uint16_t)(s->di + (s->df ? (uint16_t)(-{step}) : (uint16_t){step}));{rep_close}");
+                } else {
+                    let _ = writeln!(out, "    {rep_open}if(!guest_write8(mem,mem_len,s->es,s->di,(uint8_t)(ax&0xFFu))){{s->ax=ax;s->halted=1;s->error_code=2;return;}} s->di = (uint16_t)(s->di + (s->df ? (uint16_t)(-{step}) : (uint16_t){step}));{rep_close}");
+                }
+            }
+            IrOp::Lods { w, rep } => {
+                let step: i32 = if *w { 2 } else { 1 };
+                let rep_open = if *rep { "while (s->cx != 0) { " } else { "{" };
+                let rep_close = if *rep { " s->cx--; }" } else { "}" };
+                if *w {
+                    let _ = writeln!(out, "    {rep_open}uint16_t v=0; if(!guest_read16(mem,mem_len,s->ds,s->si,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} ax=v; s->si = (uint16_t)(s->si + (s->df ? (uint16_t)(-{step}) : (uint16_t){step}));{rep_close}");
+                } else {
+                    let _ = writeln!(out, "    {rep_open}uint8_t v=0; if(!guest_read8(mem,mem_len,s->ds,s->si,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} ax=(uint16_t)((ax&0xFF00u)|v); s->si = (uint16_t)(s->si + (s->df ? (uint16_t)(-{step}) : (uint16_t){step}));{rep_close}");
+                }
+            }
+            IrOp::Movs { w, rep } => {
+                let step: i32 = if *w { 2 } else { 1 };
+                let rep_open = if *rep { "while (s->cx != 0) { " } else { "{" };
+                let rep_close = if *rep { " s->cx--; }" } else { "}" };
+                if *w {
+                    let _ = writeln!(out, "    {rep_open}uint16_t v=0; if(!guest_read16(mem,mem_len,s->ds,s->si,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} if(!guest_write16(mem,mem_len,s->es,s->di,v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint16_t st=(uint16_t)(s->df ? (uint16_t)(-{step}) : (uint16_t){step}); s->si=(uint16_t)(s->si+st); s->di=(uint16_t)(s->di+st);{rep_close}");
+                } else {
+                    let _ = writeln!(out, "    {rep_open}uint8_t v=0; if(!guest_read8(mem,mem_len,s->ds,s->si,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} if(!guest_write8(mem,mem_len,s->es,s->di,v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint16_t st=(uint16_t)(s->df ? (uint16_t)(-{step}) : (uint16_t){step}); s->si=(uint16_t)(s->si+st); s->di=(uint16_t)(s->di+st);{rep_close}");
+                }
+            }
+            IrOp::Scas { w, rep } => {
+                let step: i32 = if *w { 2 } else { 1 };
+                let rep_open = if *rep { "while (s->cx != 0) { " } else { "{" };
+                let rep_close = if *rep { " s->cx--; }" } else { "}" };
+                if *w {
+                    let _ = writeln!(out, "    {rep_open}uint16_t v=0; if(!guest_read16(mem,mem_len,s->es,s->di,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint16_t a=ax; uint32_t r=(uint32_t)a-(uint32_t)v; uint16_t rr=(uint16_t)r; s->cf=(a<v); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); s->of=(uint8_t)((((a^v)&(a^rr))&0x8000u)!=0); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; s->di=(uint16_t)(s->di + (s->df ? (uint16_t)(-{step}) : (uint16_t){step}));{rep_close}");
+                } else {
+                    let _ = writeln!(out, "    {rep_open}uint8_t v=0; if(!guest_read8(mem,mem_len,s->es,s->di,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint8_t a=(uint8_t)(ax&0xFFu); uint16_t r=(uint16_t)a-(uint16_t)v; uint8_t rr=(uint8_t)r; s->cf=(a<v); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); s->of=(uint8_t)((((a^v)&(a^rr))&0x80u)!=0); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; s->di=(uint16_t)(s->di + (s->df ? (uint16_t)(-{step}) : (uint16_t){step}));{rep_close}");
+                }
+            }
+            IrOp::Cmps { w, rep } => {
+                let step: i32 = if *w { 2 } else { 1 };
+                let rep_open = if *rep { "while (s->cx != 0) { " } else { "{" };
+                let rep_close = if *rep { " s->cx--; }" } else { "}" };
+                if *w {
+                    let _ = writeln!(out, "    {rep_open}uint16_t a=0,b=0; if(!guest_read16(mem,mem_len,s->ds,s->si,&a)||!guest_read16(mem,mem_len,s->es,s->di,&b)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint32_t r=(uint32_t)a-(uint32_t)b; uint16_t rr=(uint16_t)r; s->cf=(a<b); s->zf=(rr==0); s->sf=(uint8_t)(rr>>15); s->of=(uint8_t)((((a^b)&(a^rr))&0x8000u)!=0); uint8_t p=(uint8_t)rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; uint16_t st=(uint16_t)(s->df ? (uint16_t)(-{step}) : (uint16_t){step}); s->si=(uint16_t)(s->si+st); s->di=(uint16_t)(s->di+st);{rep_close}");
+                } else {
+                    let _ = writeln!(out, "    {rep_open}uint8_t a=0,b=0; if(!guest_read8(mem,mem_len,s->ds,s->si,&a)||!guest_read8(mem,mem_len,s->es,s->di,&b)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} uint16_t r=(uint16_t)a-(uint16_t)b; uint8_t rr=(uint8_t)r; s->cf=(a<b); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); s->of=(uint8_t)((((a^b)&(a^rr))&0x80u)!=0); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; uint16_t st=(uint16_t)(s->df ? (uint16_t)(-{step}) : (uint16_t){step}); s->si=(uint16_t)(s->si+st); s->di=(uint16_t)(s->di+st);{rep_close}");
+                }
             }
             IrOp::SegOverride { seg } => {
                 let _ = writeln!(out, "    // segment override 0x{seg:02X} not modeled");
@@ -725,7 +775,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Cld | IrOp::Std | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

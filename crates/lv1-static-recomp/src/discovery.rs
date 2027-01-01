@@ -81,7 +81,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     let flow = ins.instr.clone();
                     result.instructions.insert(pc, ins);
                     match flow {
-                        Instr::RetNear | Instr::RetFar | Instr::Iret | Instr::IntImm8{..} | Instr::Cld | Instr::Std => break,
+                        Instr::RetNear | Instr::RetFar | Instr::Iret | Instr::IntImm8{..} => break,
                         Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
                         Instr::CallRm16{..} => {
                             result.unresolved_indirect.push(pc);

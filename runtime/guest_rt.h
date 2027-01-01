@@ -26,6 +26,8 @@ typedef struct {
     uint8_t irq_shadow;
     /* Optional scripted I/O state for IN/OUT; NULL means no I/O attached. */
     GuestIoState *io;
+    /* Direction flag for string ops (0=forward, 1=backward). Appended to preserve offsets. */
+    uint8_t df;
 } GuestState;
 
 static inline void guest_reset(GuestState *s) {
