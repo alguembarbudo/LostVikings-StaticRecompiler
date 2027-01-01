@@ -672,6 +672,14 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::Popf => {
                 out.push_str("    { uint16_t f=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&f)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->sp=(uint16_t)(s->sp+2); s->cf=(uint8_t)(f&1u); s->pf=(uint8_t)((f>>2)&1u); s->af=(uint8_t)((f>>4)&1u); s->af_defined=1; s->zf=(uint8_t)((f>>6)&1u); s->sf=(uint8_t)((f>>7)&1u); s->iflag=(uint8_t)((f>>9)&1u); s->df=(uint8_t)((f>>10)&1u); s->of=(uint8_t)((f>>11)&1u); }\n");
             }
+            IrOp::Pusha => {
+                out.push_str("    { uint16_t sp0=s->sp; uint16_t vals[8]; vals[0]=ax; vals[1]=s->cx; vals[2]=s->dx; vals[3]=s->bx; vals[4]=sp0; vals[5]=s->bp; vals[6]=s->si; vals[7]=s->di; for(int i=0;i<8;i++){ s->sp=(uint16_t)(s->sp-2); if(!guest_write16(mem,mem_len,s->ss,s->sp,vals[i])){s->ax=ax;s->halted=1;s->error_code=2;return;} } }\n");
+            }
+            IrOp::Popa => {
+                out.push_str("    { uint16_t v=0; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->di=v; s->sp+=2; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->si=v; s->sp+=2; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->bp=v; s->sp+=2; s->sp+=2; /* skip SP */ if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->bx=v; s->sp+=2; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->dx=v; s->sp+=2; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} s->cx=v; s->sp+=2; if(!guest_read16(mem,mem_len,s->ss,s->sp,&v)){s->ax=ax;s->halted=1;s->error_code=2;return;} ax=v; s->sp+=2; }\n");
+            }
+            IrOp::Wait => { out.push_str("    // WAIT/FWAIT not modeled\n    s->ax=ax; s->halted=1; s->error_code=0x009B; return;\n"); continue; }
+            IrOp::Hlt => { out.push_str("    // HLT\n    s->ax=ax; s->halted=1; s->error_code=0x00F4; return;\n"); continue; }
             IrOp::Aam { imm } => {
                 let _ = writeln!(out, "    {{ uint8_t base=0x{imm:02X}u; if(base==0){{s->ax=ax;s->halted=1;s->error_code=0x00DE;return;}} uint8_t al=(uint8_t)(ax&0xFFu); uint8_t ah=(uint8_t)(al/base); uint8_t al2=(uint8_t)(al%base); ax=(uint16_t)(((uint16_t)ah<<8)|al2); s->zf=(al2==0); s->sf=(uint8_t)(al2>>7); uint8_t p=al2; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->af_defined=0; }}");
             }
@@ -876,7 +884,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
         .map(|i| i.source_offset.wrapping_add(i.source_len))
         .unwrap_or(opts.entry_offset);
     let last_falls_through = program.instrs.last().map(|i| {
-        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
+        !matches!(i.op, IrOp::Jz{..} | IrOp::Jne{..} | IrOp::Jcxz{..} | IrOp::Loopne{..} | IrOp::Loope{..} | IrOp::Loop{..} | IrOp::Jmp{..} | IrOp::Jcc{..} | IrOp::CallRel16{..} | IrOp::RetNear | IrOp::RetImm16{..} | IrOp::IntImm8{..} | IrOp::CallFar{..} | IrOp::RetFar | IrOp::Iret | IrOp::Wait | IrOp::Hlt | IrOp::StringOp{..} | IrOp::SegOverride{..} | IrOp::Unsupported{..} | IrOp::CallIndirect | IrOp::JmpIndirect)
     }).unwrap_or(true);
     if last_falls_through {
         let _ = writeln!(out, "loc_{end:04X}:");

@@ -122,6 +122,7 @@ pub enum Instr {
     XchgRm16Reg16 { rm: Rm16, reg: X86Reg16 },
     Lahf, Sahf, Cmc, Xlat,
     Leave,
+    Pusha, Popa, Wait, Hlt,
     CallRm16 { rm: Rm16 }, // FF /2
     JmpRm16 { rm: Rm16 },  // FF /4
 
@@ -538,6 +539,7 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0x98 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Cbw}),
         0x99 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Cwd}),
         0x90 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Nop}),
+        0x9B => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Wait}),
         0x91..=0x97 => {
             let reg = reg16_from_code(b0-0x90).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
             Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::XchgAxReg16{reg}})
@@ -779,6 +781,7 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0xF5 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Cmc}),
         0xD7 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Xlat}),
         0xF8 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Clc}),
+        0xF4 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Hlt}),
         0xF9 => Ok(DecodedInstr{offset, len:1, bytes: bytes[i..i+1].to_vec(), instr: Instr::Stc}),
         0x0F => {
             if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 0F prefix".into()});}
@@ -869,6 +872,8 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
         0x9D => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Popf}),
         0x9E => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Sahf}),
         0x9F => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Lahf}),
+        0x60 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Pusha}),
+        0x61 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Popa}),
         0x62 => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated BOUND".into()});} let modrm=bytes[i+1]; let reg=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?; let (rm,len)=decode_rm16(bytes,i,modrm)?; Ok(DecodedInstr{offset,len:len as u16,bytes:bytes[i..i+len].to_vec(),instr:Instr::Bound{reg,rm}}) }
         0xD4 => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated AAM".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::Aam{imm:bytes[i+1]}}) }
         0xD5 => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated AAD".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::Aad{imm:bytes[i+1]}}) }

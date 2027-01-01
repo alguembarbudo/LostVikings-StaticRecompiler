@@ -81,7 +81,7 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                     let flow = ins.instr.clone();
                     result.instructions.insert(pc, ins);
                     match flow {
-                        Instr::RetNear | Instr::RetImm16{..} | Instr::RetFar | Instr::RetfImm16{..} | Instr::Iret | Instr::IntImm8{..} => break,
+                        Instr::RetNear | Instr::RetImm16{..} | Instr::RetFar | Instr::RetfImm16{..} | Instr::Iret | Instr::IntImm8{..} | Instr::Wait | Instr::Hlt => break,
                         Instr::CallFar{..} => { result.unresolved_indirect.push(pc); break; }
                         Instr::CallRm16{..} => {
                             result.unresolved_indirect.push(pc);
@@ -147,11 +147,11 @@ mod tests {
 
     #[test]
     fn reports_decode_failure_without_scanning_past_it() {
-        // 0x60 (PUSHA) is intentionally unsupported by this decoder
-        let image = [0x60u8];
+        // 0x63 (ARPL) is intentionally unsupported by this decoder
+        let image = [0x63u8];
         let d = discover(&image, &[Root{offset:0,provenance:"synthetic".into()}]);
         assert_eq!(d.failures.len(),1);
-        assert_eq!(d.failures[0].byte,0x60);
+        assert_eq!(d.failures[0].byte,0x63);
     }
 
     #[test]
