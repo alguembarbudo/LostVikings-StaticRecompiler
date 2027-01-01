@@ -719,6 +719,26 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
                 let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_read16(mem,mem_len,{seg},{ea_e},&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {set}=v; }}");
             }
+            IrOp::MovsxReg16Rm8Reg { dst, src } => {
+                let get = match src { crate::ir::Reg8::AL=>"ax&0xFFu", crate::ir::Reg8::AH=>"(ax>>8)&0xFFu", crate::ir::Reg8::CL=>"s->cx&0xFFu", crate::ir::Reg8::CH=>"(s->cx>>8)&0xFFu", crate::ir::Reg8::DL=>"s->dx&0xFFu", crate::ir::Reg8::DH=>"(s->dx>>8)&0xFFu", crate::ir::Reg8::BL=>"s->bx&0xFFu", crate::ir::Reg8::BH=>"(s->bx>>8)&0xFFu" };
+                let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {set} = (uint16_t)(int16_t)(int8_t)(uint8_t)({get});");
+            }
+            IrOp::MovsxReg16Rm8Mem { dst, ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint8_t v=0; if(!guest_read8(mem,mem_len,{seg},{ea_e},&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {set}=(uint16_t)(int16_t)(int8_t)v; }}");
+            }
+            IrOp::MovsxReg16Rm16Reg { dst, src } => {
+                let get = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {set} = (uint16_t)({get});");
+            }
+            IrOp::MovsxReg16Rm16Mem { dst, ea } => {
+                let ea_e = ea_expr(ea); let seg = ea_seg(ea);
+                let set = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
+                let _ = writeln!(out, "    {{ uint16_t v=0; if(!guest_read16(mem,mem_len,{seg},{ea_e},&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {set}=v; }}");
+            }
             IrOp::UnaryReg16 { op, reg } => {
                 let rv = match reg { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
                 match *op {

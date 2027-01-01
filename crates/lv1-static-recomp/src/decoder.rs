@@ -106,6 +106,8 @@ pub enum Instr {
     Aam { imm: u8 },
     MovzxReg16Rm8 { dst: X86Reg16, rm: Rm8 },
     MovzxReg16Rm16 { dst: X86Reg16, rm: Rm16 },
+    MovsxReg16Rm8 { dst: X86Reg16, rm: Rm8 },
+    MovsxReg16Rm16 { dst: X86Reg16, rm: Rm16 },
     Les { dst: X86Reg16, rm: Rm16 },
     Lds { dst: X86Reg16, rm: Rm16 },
     UnsupportedOp { name: &'static str },
@@ -770,6 +772,20 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
                     let (rm,len2)=decode_rm16(bytes,i+1,modrm)?;
                     let total = (1 + len2) as u16;
                     Ok(DecodedInstr{offset,len:total,bytes:bytes[i..i+1+len2].to_vec(),instr:Instr::MovzxReg16Rm16{dst,rm}})
+                }
+                0xBE => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated MOVSX r16,r/m8".into()});}
+                    let modrm=bytes[i+2]; let dst=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+                    let (rm,len2)=decode_rm8(bytes,i+1,modrm)?;
+                    let total = (1 + len2) as u16;
+                    Ok(DecodedInstr{offset,len:total,bytes:bytes[i..i+1+len2].to_vec(),instr:Instr::MovsxReg16Rm8{dst,rm}})
+                }
+                0xBF => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated MOVSX r16,r/m16".into()});}
+                    let modrm=bytes[i+2]; let dst=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+                    let (rm,len2)=decode_rm16(bytes,i+1,modrm)?;
+                    let total = (1 + len2) as u16;
+                    Ok(DecodedInstr{offset,len:total,bytes:bytes[i..i+1+len2].to_vec(),instr:Instr::MovsxReg16Rm16{dst,rm}})
                 }
                 0xA0 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::PushSeg{seg:4}}), // PUSH FS (fail-closed semantically later)
                 0xA1 => Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::PopSeg{seg:4}}),
