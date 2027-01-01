@@ -257,6 +257,33 @@ impl fmt::Display for DecodeError {
 }
 impl std::error::Error for DecodeError {}
 
+fn decode_ea32_len(bytes: &[u8], i: usize, modrm: u8) -> Result<usize, DecodeError> {
+    // returns total length from opcode byte at i (includes opcode+modrm+SIB+disp)
+    // i points to opcode byte position; modrm is at i+1.
+    let modb = (modrm >> 6) & 3;
+    let rm = modrm & 7;
+    if modb == 0b11 { return Ok(2); }
+    let mut len: usize = 2; // opcode + modrm
+    let has_sib = rm == 0b100;
+    if has_sib {
+        if i + 2 >= bytes.len() { return Err(DecodeError{offset:i as u16, byte:bytes[i], reason:"truncated SIB".into()}); }
+        let sib = bytes[i+2];
+        len += 1;
+        let base = sib & 7;
+        if modb == 0 && base == 0b101 { len += 4; }
+    } else if modb == 0 && rm == 0b101 {
+        len += 4; // disp32
+    }
+    match modb {
+        0 => {}
+        1 => { len += 1; }
+        2 => { len += 4; }
+        _ => {}
+    }
+    if i + len > bytes.len() { return Err(DecodeError{offset:i as u16, byte:bytes[i], reason:"truncated 32-bit EA".into()}); }
+    Ok(len)
+}
+
 pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError> {
     let i = offset as usize;
     if i >= bytes.len() {
@@ -482,6 +509,46 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             if i+2>bytes.len() { return Err(DecodeError{offset, byte:b0, reason:"truncated MOV r8,imm8".into()}); }
             let reg = reg8_from_code(b0 - 0xB0).ok_or_else(|| DecodeError{offset, byte:b0, reason:"bad reg".into()})?;
             Ok(DecodedInstr{offset, len:2, bytes: bytes[i..i+2].to_vec(), instr: Instr::MovReg8Imm8{reg, imm: bytes[i+1]}})
+        }
+        0x67 => {
+            // Address-size override (32-bit EA in 16-bit mode): decode length, fail-closed semantics.
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 67 prefix".into()});}
+            let b1 = bytes[i+1];
+            let (len, name): (u16, &'static str) = match b1 {
+                0x0F => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 67 0F".into()});}
+                    let b2 = bytes[i+2];
+                    let len: u16 = match b2 {
+                        0x80..=0x8F => 6,
+                        _ => {
+                            if i+4>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 67 0F modrm".into()});}
+                            let modrm = bytes[i+3];
+                            let l = decode_ea32_len(bytes, i+2, modrm)?;
+                            (1 + l) as u16
+                        }
+                    };
+                    return Ok(DecodedInstr{offset,len,bytes:bytes[i..i+len as usize].to_vec(),instr:Instr::UnsupportedOp{name:"67 0F 32-bit addr op"}});
+                }
+                0xA4|0xA5|0xA6|0xA7|0xAA|0xAB|0xAC|0xAD|0xAE|0xAF|0x90 => (2, "67 string/nop"),
+                0xE3 => (3, "67 JCXZ"),
+                0x00..=0x3F | 0x62 | 0x69 | 0x6B | 0x80..=0x8F | 0xC0|0xC1|0xC4|0xC5|0xC6|0xC7|0xD0..=0xD3|0xF6|0xF7|0xFE|0xFF => {
+                    if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated 67 modrm".into()});}
+                    let modrm = bytes[i+2];
+                    let l = decode_ea32_len(bytes, i+1, modrm)?;
+                    let mut len = (1 + l) as u16;
+                    let extra: usize = match b1 {
+                        0x80|0x83|0xC0|0xC1|0xC6|0x6B => 1,
+                        0x81|0x69|0xC7 => 2,
+                        0xF6 => { let op=(modrm>>3)&7; if op==0 {1} else {0} }
+                        0xF7 => { let op=(modrm>>3)&7; if op==0 {2} else {0} }
+                        _ => 0,
+                    };
+                    len += extra as u16;
+                    (len, "67 modrm op")
+                }
+                _ => return Err(DecodeError{offset,byte:b0,reason:format!("unsupported address-size prefix 0x67 {:02X}", b1)}),
+            };
+            return Ok(DecodedInstr{offset,len,bytes:bytes[i..i+len as usize].to_vec(),instr:Instr::UnsupportedOp{name}});
         }
         0x66 => {
             // 32-bit operand-size prefix: decode length for discovery, fail-closed semantics.
