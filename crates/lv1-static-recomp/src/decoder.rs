@@ -109,6 +109,8 @@ pub enum Instr {
     Les { dst: X86Reg16, rm: Rm16 },
     Lds { dst: X86Reg16, rm: Rm16 },
     UnsupportedOp { name: &'static str },
+    ImulRegRmImm8 { dst: X86Reg16, rm: Rm16, imm: i8 },
+    ImulRegRmImm16 { dst: X86Reg16, rm: Rm16, imm: u16 },
     CallRm16 { rm: Rm16 }, // FF /2
     JmpRm16 { rm: Rm16 },  // FF /4
 
@@ -501,6 +503,22 @@ pub fn decode_one(bytes: &[u8], offset: u16) -> Result<DecodedInstr, DecodeError
             return Ok(DecodedInstr{offset, len: 1 + inner.len, bytes: b, instr: Instr::SegOverride{seg:b0, inner: Box::new(inner.instr)}});
         }
         0x68 => { if i+3>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated PUSH imm16".into()});} let imm=u16::from_le_bytes([bytes[i+1],bytes[i+2]]); Ok(DecodedInstr{offset,len:3,bytes:bytes[i..i+3].to_vec(),instr:Instr::PushImm16{imm}}) }
+        0x69 => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated IMUL imm16".into()});}
+            let modrm=bytes[i+1]; let dst=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let (rm,len)=decode_rm16(bytes,i,modrm)?;
+            if i+len+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated IMUL imm16 imm".into()});}
+            let imm=u16::from_le_bytes([bytes[i+len],bytes[i+len+1]]);
+            Ok(DecodedInstr{offset,len:(len+2) as u16,bytes:bytes[i..i+len+2].to_vec(),instr:Instr::ImulRegRmImm16{dst,rm,imm}})
+        }
+        0x6B => {
+            if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated IMUL imm8".into()});}
+            let modrm=bytes[i+1]; let dst=reg16_from_code((modrm>>3)&7).ok_or_else(|| DecodeError{offset,byte:b0,reason:"bad reg".into()})?;
+            let (rm,len)=decode_rm16(bytes,i,modrm)?;
+            if i+len+1>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated IMUL imm8 imm".into()});}
+            let imm=bytes[i+len] as i8;
+            Ok(DecodedInstr{offset,len:(len+1) as u16,bytes:bytes[i..i+len+1].to_vec(),instr:Instr::ImulRegRmImm8{dst,rm,imm}})
+        }
         0x6A => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated PUSH imm8".into()});} Ok(DecodedInstr{offset,len:2,bytes:bytes[i..i+2].to_vec(),instr:Instr::PushImm8{imm:bytes[i+1] as i8}}) }
         0x8F => { if i+2>bytes.len(){return Err(DecodeError{offset,byte:b0,reason:"truncated POP r/m16".into()});} let modrm=bytes[i+1]; let op=(modrm>>3)&7; if op!=0 { return Err(DecodeError{offset,byte:b0,reason:format!("unsupported 8F /{op}")}); } let (rm,len)=decode_rm16(bytes,i,modrm)?; Ok(DecodedInstr{offset,len:len as u16,bytes:bytes[i..i+len].to_vec(),instr:Instr::PopRm16{rm}}) }
         0x90 => Ok(DecodedInstr{offset,len:1,bytes:bytes[i..i+1].to_vec(),instr:Instr::Nop}),
