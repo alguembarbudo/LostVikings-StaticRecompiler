@@ -1,5 +1,5 @@
-﻿use lv1_static_recomp::decoder::{decode_range, Instr, X86Reg16, X86Reg8};
-use lv1_static_recomp::ir::{lower, IrOp, Reg16, Reg8};
+﻿use lv1_static_recomp::decoder::{decode_range, Instr, X86Reg16};
+use lv1_static_recomp::ir::{lower, IrOp, Reg16};
 
 #[test]
 fn decode_lower_push_pop_not_testmem8() {
