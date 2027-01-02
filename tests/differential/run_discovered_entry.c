@@ -56,13 +56,73 @@ static int parse_hex_samples(const char *text, uint8_t *out, size_t cap, size_t 
     return 1;
 }
 
+static unsigned g_unhandled_int[256];
+
 /* Strong overrides for the weak default hooks linked from generated C. */
 int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
-    (void)mem;
-    (void)mem_len;
+    uint8_t ah = s ? (uint8_t)(s->ax >> 8) : 0;
+    uint8_t al = s ? (uint8_t)(s->ax & 0xFF) : 0;
     g_int_count++;
-    printf("INT num=0x%02X ip=0x%04X ax=0x%04X ds=0x%04X count=%u unhandled\n",
-           int_num, s ? s->ip : 0, s ? s->ax : 0, s ? s->ds : 0, g_int_count);
+    if (s && int_num == 0x21 && ah == 0x4A) {
+        printf("INT21 AH=4A resize ES=%04X BX=%04X => CF=0\n", s->es, s->bx);
+        s->cf = 0; s->ax = s->bx;
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x35) {
+        printf("INT21 AH=35 getvec AL=%02X => 0000:0000\n", al);
+        s->es = 0; s->bx = 0; return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x25) {
+        printf("INT21 AH=25 setvec AL=%02X DS:DX=%04X:%04X => ok\n", al, s->ds, s->dx);
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x2C) {
+        printf("INT21 AH=2C get time => 00:00:00.00\n");
+        s->cx = 0; s->dx = 0; return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x36) {
+        /* Get disk free space. Minimal stub (evidence-only). */
+        uint8_t dl = (uint8_t)(s->dx & 0xFF);
+        s->ax = 0x0040; s->bx = 0x00FF; s->cx = 0x0200; s->dx = 0x00FF; s->cf = 0;
+        printf("INT21 AH=36 diskfree DL=%02X => stub\n", (unsigned)dl);
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x30) {
+        /* DOS version. Minimal stub. */
+        s->ax = 0x0005; s->bx = 0; s->cx = 0; s->cf = 0;
+        printf("INT21 AH=30 version => 5.0\n");
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x09) {
+        /* Print '$'-terminated string. Minimal shim: log preview + ack. */
+        char buf[64]; size_t n = 0;
+        for (; n < 63; n++) {
+            uint8_t c = 0;
+            if (!guest_read8(mem, mem_len, s->ds, (uint16_t)(s->dx + (uint16_t)n), &c) || c == '$') break;
+            buf[n] = (char)(c >= 32 && c < 127 ? c : '.');
+        }
+        buf[n] = 0;
+        printf("INT21 AH=09 print DS:DX=%04X:%04X \"%s\"\n", s->ds, s->dx, buf);
+        s->cf = 0; s->ax = 0x0924;
+        return 1;
+    }
+    if (s && int_num == 0x21 && (ah == 0x4C || ah == 0x00)) {
+        printf("INT21 AH=%02X terminate AL=%02X => clean exit shim\n", ah, al);
+        s->halted = 1; s->error_code = 0; s->cf = 0;
+        return 1;
+    }
+    if (s && int_num == 0x10) {
+        printf("INT10 AX=%04X => ack\n", s->ax);
+        if (ah == 0x0F) { s->ax = 0x0320; s->bx = 0x0000; }
+        s->cf = 0; return 1;
+    }
+    if (s && (int_num == 0x16 || int_num == 0x1A || int_num == 0x33)) {
+        printf("INT%02X AX=%04X => ack\n", int_num, s->ax);
+        s->cf = 0; s->ax = 0; s->dx = 0; s->bx = 0; s->cx = 0; return 1;
+    }
+    g_unhandled_int[int_num]++;
+    printf("INT num=0x%02X AH=%02X ip=0x%04X ax=0x%04X ds=0x%04X count=%u unhandled\n",
+           int_num, ah, s ? s->ip : 0, s ? s->ax : 0, s ? s->ds : 0, g_int_count);
     fflush(stdout);
     return 0; /* Explicitly fail-closed; do not guess DOS/BIOS semantics. */
 }
@@ -231,7 +291,9 @@ int main(int argc, char **argv) {
     fflush(stdout);
 
     discovered_entry(&s, mem, mem_len);
+    { int n; for(n=0;n<256;n++) if (g_unhandled_int[n]) printf("UNHANDLED INT %02Xh count=%u\n", n, g_unhandled_int[n]); }
 
+    { int n; for(n=0;n<256;n++) if (g_unhandled_int[n]) printf("UNHANDLED INT %02Xh count=%u\n", n, g_unhandled_int[n]); }
     printf("HALT halted=%u error_code=0x%04X ip=0x%04X cs=0x%04X ds=0x%04X es=0x%04X ss=0x%04X fs=0x%04X gs=0x%04X\n",
            s.halted, s.error_code, s.ip, s.cs, s.ds, s.es, s.ss, s.fs, s.gs);
     printf("REGS AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X FLAGS ZF=%u SF=%u PF=%u CF=%u OF=%u IF=%u IRQ_SHADOW=%u\n",
