@@ -11,16 +11,16 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-Set-Location $root
-
-if ([string]::IsNullOrWhiteSpace($ExePath)) {
+$exeArgument = $ExePath
+if ([string]::IsNullOrWhiteSpace($exeArgument)) {
     throw "Set LV1_EXE or pass -ExePath <path-to-VIKINGS.EXE>."
 }
-$resolvedExe = (Resolve-Path -LiteralPath $ExePath -ErrorAction Stop).Path
+$resolvedExe = (Resolve-Path -LiteralPath $exeArgument -ErrorAction Stop).Path
+Set-Location $root
 if (!(Test-Path -LiteralPath $resolvedExe -PathType Leaf)) {
     throw "EXE not found: $resolvedExe"
 }
-if ($Io201Hex -and $Io201Hex -notmatch '^[0-9A-Fa-f,\s:]+$') {
+if ($Io201Hex -and $Io201Hex -notmatch '^[0-9A-Fa-f,\s:-]+$') {
     throw "Io201Hex accepts only hex digits, commas, spaces, or colons."
 }
 if ([string]::IsNullOrWhiteSpace($Compiler)) {
