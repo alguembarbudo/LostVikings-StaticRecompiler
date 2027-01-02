@@ -56,12 +56,15 @@ if (-not $finished) {
     Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
     $process.WaitForExit()
 }
+$process.Refresh()
+$exitCode = $process.ExitCode
 if (Test-Path -LiteralPath $stdoutLog) { Get-Content -LiteralPath $stdoutLog }
 if (Test-Path -LiteralPath $stderrLog) { Get-Content -LiteralPath $stderrLog | ForEach-Object { Write-Error $_ -ErrorAction Continue } }
 if (-not $finished) {
     throw "discovered-entry timed out after $($TimeoutSeconds)s; partial logs are in out/."
 }
-if ($process.ExitCode -ne 0) {
-    throw "discovered-entry stopped with status $($process.ExitCode); inspect out/discovered_entry.stdout.log."
+if ($null -eq $exitCode) { $exitCode = -1 }
+if ($exitCode -ne 0) {
+    throw "discovered-entry stopped with status $exitCode; inspect out/discovered_entry.stdout.log."
 }
 Write-Host "DISCOVERED_ENTRY_PASS"
