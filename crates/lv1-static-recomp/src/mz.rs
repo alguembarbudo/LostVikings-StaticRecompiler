@@ -182,6 +182,16 @@ mod tests {
     }
 
     #[test]
+    fn rejects_invalid_page_bytes_and_declared_size_mismatch() {
+        let mut file = synthetic_mz();
+        file[2..4].copy_from_slice(&512u16.to_le_bytes());
+        assert!(matches!(parse_mz(&file), Err(MzError::InvalidPageCount)));
+        let mut file = synthetic_mz();
+        file[2..4].copy_from_slice(&95u16.to_le_bytes());
+        assert!(matches!(parse_mz(&file), Err(MzError::DeclaredSizeMismatch { .. })));
+    }
+
+    #[test]
     fn rejects_relocation_word_outside_load_image() {
         let mut file = synthetic_mz();
         file[0x1C..0x1E].copy_from_slice(&31u16.to_le_bytes());
