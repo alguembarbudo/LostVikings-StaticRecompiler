@@ -141,18 +141,21 @@ pub fn parse_mz(file: &[u8]) -> Result<MzImage<'_>, MzError> {
 }
 
 pub fn parse_header(bytes: &[u8]) -> Result<MzInfo, MzError> {
-    let image = parse_mz(bytes)?;
+    if bytes.len() < MZ_HEADER_MIN {
+        return Err(MzError::TruncatedHeader { actual: bytes.len() });
+    }
+    let signature = word(bytes, 0);
+    if signature != 0x5A4D { return Err(MzError::BadSignature { actual: signature }); }
     Ok(MzInfo {
-        header_size: image.header.header_size,
-        cs: image.header.initial_cs,
-        ip: image.header.initial_ip,
-        ss: image.header.initial_ss,
-        sp: image.header.initial_sp,
-        reloc_count: image.header.relocation_count,
-        reloc_table_off: image.header.relocation_table_offset,
+        header_size: (word(bytes, 8) as usize) * 16,
+        cs: word(bytes, 0x16),
+        ip: word(bytes, 0x14),
+        ss: word(bytes, 0x0E),
+        sp: word(bytes, 0x10),
+        reloc_count: word(bytes, 0x06),
+        reloc_table_off: word(bytes, 0x18),
     })
 }
-
 pub fn load_image(bytes: &[u8]) -> Result<(MzInfo, Vec<u8>), MzError> {
     let image = parse_mz(bytes)?;
     let info = MzInfo {
@@ -199,6 +202,13 @@ mod tests {
         assert_eq!(&mz.load_image[4..6], &[0x34, 0x12]);
     }
 
+    #[test]
+    fn header_only_compatibility_parser_accepts_header_prefix() {
+        let file = synthetic_mz();
+        let info = parse_header(&file[..MZ_HEADER_MIN]).unwrap();
+        assert_eq!(info.header_size, 64);
+        assert_eq!(info.reloc_count, 1);
+    }
     #[test]
     fn rejects_bad_signature_and_relocation_table_outside_header() {
         let mut file = synthetic_mz();
