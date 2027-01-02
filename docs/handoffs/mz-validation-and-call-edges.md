@@ -20,10 +20,11 @@ This work was started from the then-current `feat/guest-state-segmented-runtime`
 - Added synthetic tests for valid header/image/relocation parsing, bad signature, relocation-table bounds, page/file-size errors, and relocation targets outside the image.
 - Added `CallContinuation` as a distinct CFG edge kind. Direct, far, known-table indirect, and unresolved indirect calls now identify their return-site edge as a call continuation instead of ordinary fallthrough.
 - The `discover` CLI report now exposes the 16-bit address model and the number of load-image bytes beyond its addressable 64-KiB window.
+- Added `address::CodeAddress` with non-truncating `CS:IP -> load-image offset` conversion, checked image bounds, and near rel8/rel16 target arithmetic that preserves 16-bit IP wrap. The CLI now uses this type when converting the MZ entry point.
 
 ## Explicit limitation
 
-The LV1 load image is larger than 64 KiB (the audited size is `0x22990`). The current discovery API still uses `u16` offsets. This branch makes the limitation visible; it does **not** claim whole-image CFG coverage. The remaining tail cannot be represented by current discovery offsets, and far-segment code-address semantics still need a dedicated address model.
+The LV1 load image is larger than 64 KiB (the audited size is `0x22990`). The current discovery API still uses `u16` offsets. The new `CodeAddress` type establishes correct coordinate arithmetic but is not yet threaded through decoder/discovery edges. This branch makes the limitation visible; it does **not** claim whole-image CFG coverage. The remaining tail cannot be represented by current discovery offsets, and far-segment code-address semantics still need a dedicated address model.
 
 ## Validation
 
