@@ -157,15 +157,15 @@ fn main() {
                 let image = mz::parse_mz(&file).map_err(|e| format!("invalid MZ file: {e}"))?;
                 let h = &image.header;
                 let mut out = String::new();
-                out.push_str(&format!("MZ file: {} bytes\\n", file.len()));
-                out.push_str(&format!("Header: {} bytes; load image: {} bytes\\n", h.header_size, h.load_image_size));
-                out.push_str(&format!("Entry: {:04X}:{:04X}; initial stack: {:04X}:{:04X}\\n", h.initial_cs, h.initial_ip, h.initial_ss, h.initial_sp));
-                out.push_str(&format!("Relocations: {} (table file offset 0x{:04X})\\n", h.relocation_count, h.relocation_table_offset));
+                out.push_str(&format!("MZ file: {} bytes\n", file.len()));
+                out.push_str(&format!("Header: {} bytes; load image: {} bytes\n", h.header_size, h.load_image_size));
+                out.push_str(&format!("Entry: {:04X}:{:04X}; initial stack: {:04X}:{:04X}\n", h.initial_cs, h.initial_ip, h.initial_ss, h.initial_sp));
+                out.push_str(&format!("Relocations: {} (table file offset 0x{:04X})\n", h.relocation_count, h.relocation_table_offset));
                 for (index, r) in image.relocations.iter().enumerate() {
-                    out.push_str(&format!("  [{:02}] {:04X}:{:04X} -> load+0x{:05X}\\n", index, r.segment, r.offset, r.target_load_offset));
+                    out.push_str(&format!("  [{:02}] {:04X}:{:04X} -> load+0x{:05X}\n", index, r.segment, r.offset, r.target_load_offset));
                 }
-                out.push_str("NOTE: relocation entries are reported, not applied; no code roots are inferred from them.\\n");
-                out.push_str("NOTE: CFG discovery is not yet wired to this MZ image.\\n");
+                out.push_str("NOTE: relocation entries are reported, not applied; no code roots are inferred from them.\n");
+                out.push_str("NOTE: CFG discovery is not yet wired to this MZ image.\n");
                 Ok(out)
             }
             "decode" => {
