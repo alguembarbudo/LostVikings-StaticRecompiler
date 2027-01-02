@@ -58,6 +58,48 @@ static int parse_hex_samples(const char *text, uint8_t *out, size_t cap, size_t 
 
 static unsigned g_unhandled_int[256];
 
+static void apply_dos_version_env(GuestState *s) {
+    const char *v = getenv("LV1_DOS_VERSION");
+    unsigned major = 5, minor = 0;
+    if (v && *v) {
+        char *end = NULL;
+        unsigned long maj = strtoul(v, &end, 10);
+        unsigned long minv = 0;
+        if (end != v && maj <= 255 && (*end == '.' || *end == ',')) {
+            char *end2 = NULL; minv = strtoul(end + 1, &end2, 10);
+            if (end2 != end + 1 && *end2 == '\0' && minv <= 255) { major = (unsigned)maj; minor = (unsigned)minv; }
+            else { fprintf(stderr, "WARN: invalid LV1_DOS_VERSION='%s' (use major.minor), using default 5.0\n", v); major = 5; minor = 0; v = NULL; }
+        } else if (end != v && *end == '\0' && maj <= 255) { major = (unsigned)maj; minor = 0; }
+        else { fprintf(stderr, "WARN: invalid LV1_DOS_VERSION='%s' (use major.minor), using default 5.0\n", v); major = 5; minor = 0; v = NULL; }
+    }
+    s->ax = (uint16_t)((minor << 8) | (major & 0xFF));
+    s->bx = 0; s->cx = 0; s->cf = 0;
+    printf("INT21 AH=30 version => %u.%u (AX=%04X source=%s)\n", major, minor, s->ax, (v && *v) ? "LV1_DOS_VERSION" : "default");
+}
+
+static void apply_disk_info_env(GuestState *s) {
+    /* Defaults are minimal stubs only. Real values should come from DOSBox measurement. */
+    uint16_t ax = 0x0040, bx = 0x00FF, cx = 0x0200, dx = 0x00FF;
+    const char *src = "default";
+    const char *v = getenv("LV1_DISK_INFO");
+    if (v && *v) {
+        /* Format: AX,BX,CX,DX (hex/dec). Measured in DOSBox, not derived from game code. */
+        char buf[128]; char *save = NULL; char *tok; uint16_t vals[4]; int n = 0;
+        strncpy(buf, v, sizeof(buf)-1); buf[sizeof(buf)-1] = 0;
+        for (tok = strtok_r(buf, ",; ", &save); tok; tok = strtok_r(NULL, ",; ", &save)) {
+            char *end = NULL; unsigned long x;
+            if (n >= 4) { n = -1; break; }
+            errno = 0; x = strtoul(tok, &end, 0);
+            if (errno || end == tok || *end != '\0' || x > 0xFFFFul) { n = -1; break; }
+            vals[n++] = (uint16_t)x;
+        }
+        if (n == 4) { ax = vals[0]; bx = vals[1]; cx = vals[2]; dx = vals[3]; src = "LV1_DISK_INFO"; }
+        else fprintf(stderr, "WARN: invalid LV1_DISK_INFO='%s' (use AX,BX,CX,DX), using default stub\n", v);
+    }
+    s->ax = ax; s->bx = bx; s->cx = cx; s->dx = dx; s->cf = 0;
+    printf("INT21 AH=36 diskfree => AX=%04X BX=%04X CX=%04X DX=%04X (source=%s)\n", s->ax, s->bx, s->cx, s->dx, src);
+}
+
 /* Strong overrides for the weak default hooks linked from generated C. */
 int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
     uint8_t ah = s ? (uint8_t)(s->ax >> 8) : 0;
@@ -81,16 +123,15 @@ int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
         s->cx = 0; s->dx = 0; return 1;
     }
     if (s && int_num == 0x21 && ah == 0x36) {
-        /* Get disk free space. Minimal stub (evidence-only). */
-        uint8_t dl = (uint8_t)(s->dx & 0xFF);
-        s->ax = 0x0040; s->bx = 0x00FF; s->cx = 0x0200; s->dx = 0x00FF; s->cf = 0;
-        printf("INT21 AH=36 diskfree DL=%02X => stub\n", (unsigned)dl);
+        /* Get disk free space. Default stub; configurable via LV1_DISK_INFO (DOSBox-measured). */
+        uint8_t dl_in = (uint8_t)(s->dx & 0xFF);
+        printf("INT21 AH=36 diskfree DL=%02X (request)\n", (unsigned)dl_in);
+        apply_disk_info_env(s);
         return 1;
     }
     if (s && int_num == 0x21 && ah == 0x30) {
-        /* DOS version. Minimal stub. */
-        s->ax = 0x0005; s->bx = 0; s->cx = 0; s->cf = 0;
-        printf("INT21 AH=30 version => 5.0\n");
+        /* DOS version. Default stub; configurable via LV1_DOS_VERSION (DOSBox-measured). */
+        apply_dos_version_env(s);
         return 1;
     }
     if (s && int_num == 0x21 && ah == 0x09) {
