@@ -225,7 +225,7 @@ fn main() {
                 for ins in d.instructions.values() { for b in 0..ins.len { covered.insert(ins.offset.wrapping_add(b)); } }
                 let mut out = String::new();
                 out.push_str(&format!("MZ header_size=0x{:X} cs:ip={:04X}:{:04X} ss:sp={:04X}:{:04X} load_size=0x{:X}\n", info.header_size, info.cs, info.ip, info.ss, info.sp, load.len()));
-                out.push_str(&format!("relocations={} address_model=u16 load_tail_unaddressable=0x{:X}\\n", info.reloc_count, load.len().saturating_sub(0x1_0000)));
+                out.push_str(&format!("relocations={} address_model=u16 load_tail_unaddressable=0x{:X}\n", info.reloc_count, load.len().saturating_sub(0x1_0000)));
                 out.push_str(&format!("roots={} instructions={} covered_bytes={} edges={} failures={} overlaps={} unresolved_indirect={}\n",
                     d.roots.len(), d.instructions.len(), covered.len(), d.edges.len(), d.failures.len(), d.overlaps.len(), d.unresolved_indirect.len()));
                 out.push_str("failures_first:\n");
