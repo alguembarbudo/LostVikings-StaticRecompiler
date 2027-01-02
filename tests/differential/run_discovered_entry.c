@@ -55,8 +55,31 @@ static int parse_hex_samples(const char *text, uint8_t *out, size_t cap, size_t 
     *count = n;
     return 1;
 }
-
+static FILE *g_files[32];
+static char g_base_dir[1024];
 static unsigned g_unhandled_int[256];
+static unsigned g_unhandled_port_in;
+static unsigned g_unhandled_port_out;
+
+static void set_base_dir(const char *path) {
+    size_t n = strlen(path);
+    if (n >= sizeof(g_base_dir)) n = sizeof(g_base_dir)-1;
+    memcpy(g_base_dir, path, n); g_base_dir[n] = 0;
+    for (size_t i=n; i>0; i--) {
+        if (g_base_dir[i-1]=='/' || g_base_dir[i-1]=='\\') { g_base_dir[i-1]=0; return; }
+    }
+    g_base_dir[0]='.'; g_base_dir[1]=0;
+}
+
+static int dos_open_readonly(const char *name) {
+    char p1[1536];
+    snprintf(p1, sizeof(p1), "%s/%.255s", g_base_dir[0]?g_base_dir:".", name);
+    FILE *f = fopen(p1, "rb");
+    if (!f) f = fopen(name, "rb");
+    if (!f) return -1;
+    for (int i = 3; i < 32; i++) { if (!g_files[i]) { g_files[i]=f; return i; } }
+    fclose(f); return -1;
+}
 
 static void apply_dos_version_env(GuestState *s) {
     const char *v = getenv("LV1_DOS_VERSION");
@@ -122,30 +145,55 @@ int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
         printf("INT21 AH=2C get time => 00:00:00.00\n");
         s->cx = 0; s->dx = 0; return 1;
     }
+    if (s && int_num == 0x21 && ah == 0x3D) {
+        /* Open file DS:DX=ASCIIZ. Minimal read-only host-file shim. */
+        char name[260]; size_t n = 0;
+        for (; n < 259; n++) { uint8_t c=0; if(!guest_read8(mem, mem_len, s->ds, (uint16_t)(s->dx + (uint16_t)n), &c) || c==0) break; name[n]=(char)c; }
+        name[n]=0;
+        int h = dos_open_readonly(name);
+        if (h < 0) { s->cf=1; s->ax=2; printf("INT21 AH=3D open '%s' => FAIL\n", name); }
+        else { s->cf=0; s->ax=(uint16_t)h; printf("INT21 AH=3D open '%s' => handle %d\n", name, h); }
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x3E) {
+        int h = s->bx;
+        if (h>=0 && h<32 && g_files[h]) { fclose(g_files[h]); g_files[h]=NULL; s->cf=0; s->ax=0; printf("INT21 AH=3E close %d => ok\n", h); }
+        else { s->cf=1; s->ax=6; printf("INT21 AH=3E close %d => FAIL\n", h); }
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x3F) {
+        int h=s->bx; uint16_t count=s->cx; uint16_t dst=s->dx; uint16_t done=0;
+        if (h<0||h>=32||!g_files[h]) { s->cf=1; s->ax=6; printf("INT21 AH=3F read h=%d => FAIL\n", h); return 1; }
+        for (uint16_t i=0;i<count;i++) { int c=fgetc(g_files[h]); if(c==EOF) break; if(!guest_write8(mem,mem_len,s->ds,(uint16_t)(dst+i),(uint8_t)c)){ s->cf=1; s->ax=5; return 1; } done++; }
+        s->cf=0; s->ax=done;
+        printf("INT21 AH=3F read h=%d count=%u => %u bytes (dst=%04X:%04X)\n", h, (unsigned)count, (unsigned)done, s->ds, dst);
+        for (uint16_t i=0;i<done && i<16;i++) { uint8_t b=0; guest_read8(mem,mem_len,s->ds,(uint16_t)(dst+i),&b); printf(" %02X", b); }
+        if (done) printf("\n");
+        return 1;
+    }
+    if (s && int_num == 0x21 && ah == 0x42) {
+        int h=s->bx; long off = ((long)s->cx<<16) | s->dx; int wh = (al==0)?SEEK_SET:(al==1)?SEEK_CUR:SEEK_END;
+        if (h<0||h>=32||!g_files[h]||fseek(g_files[h],off,wh)!=0) { s->cf=1; s->ax=1; printf("INT21 AH=42 seek h=%d off=%ld wh=%d => FAIL\n", h, off, al); return 1; }
+        long pos=ftell(g_files[h]); s->dx=(uint16_t)((pos>>16)&0xFFFF); s->ax=(uint16_t)(pos&0xFFFF); s->cf=0;
+        printf("INT21 AH=42 seek h=%d off=%ld wh=%d => %ld\n", h, off, al, pos);
+        return 1;
+    }
     if (s && int_num == 0x21 && ah == 0x36) {
-        /* Get disk free space. Default stub; configurable via LV1_DISK_INFO (DOSBox-measured). */
         uint8_t dl_in = (uint8_t)(s->dx & 0xFF);
         printf("INT21 AH=36 diskfree DL=%02X (request)\n", (unsigned)dl_in);
         apply_disk_info_env(s);
         return 1;
     }
     if (s && int_num == 0x21 && ah == 0x30) {
-        /* DOS version. Default stub; configurable via LV1_DOS_VERSION (DOSBox-measured). */
         apply_dos_version_env(s);
         return 1;
     }
     if (s && int_num == 0x21 && ah == 0x09) {
-        /* Print '$'-terminated string. Minimal shim: log preview + ack. */
-        char buf[64]; size_t n = 0;
-        for (; n < 63; n++) {
-            uint8_t c = 0;
-            if (!guest_read8(mem, mem_len, s->ds, (uint16_t)(s->dx + (uint16_t)n), &c) || c == '$') break;
-            buf[n] = (char)(c >= 32 && c < 127 ? c : '.');
-        }
-        buf[n] = 0;
+        char buf[128]; size_t n=0;
+        for(; n<127; n++){ uint8_t c=0; if(!guest_read8(mem,mem_len,s->ds,(uint16_t)(s->dx+(uint16_t)n),&c) || c=='$') break; buf[n]=(char)(c>=32&&c<127?c:'.'); }
+        buf[n]=0;
         printf("INT21 AH=09 print DS:DX=%04X:%04X \"%s\"\n", s->ds, s->dx, buf);
-        s->cf = 0; s->ax = 0x0924;
-        return 1;
+        s->cf=0; s->ax=0x0924; return 1;
     }
     if (s && int_num == 0x21 && (ah == 0x4C || ah == 0x00)) {
         printf("INT21 AH=%02X terminate AL=%02X => clean exit shim\n", ah, al);
@@ -154,9 +202,16 @@ int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
     }
     if (s && int_num == 0x10) {
         printf("INT10 AX=%04X => ack\n", s->ax);
-        if (ah == 0x0F) { s->ax = 0x0320; s->bx = 0x0000; }
+        if (ah == 0x0F) { s->ax = 0x5003; s->bx &= 0x00FF; } /* 80 cols, mode 3 */
         s->cf = 0; return 1;
     }
+    if (s && int_num == 0x16 && ah == 0x01) { s->zf = 1; return 1; } /* no key */
+    if (s && int_num == 0x1A && ah == 0x00) {
+        static uint32_t tick; tick++;
+        s->cx = (uint16_t)(tick >> 16); s->dx = (uint16_t)tick;
+        s->ax &= 0xFF00; return 1;
+    }
+    if (s && int_num == 0x33 && s->ax == 0x0000) { s->bx = 0; return 1; } /* no mouse */
     if (s && (int_num == 0x16 || int_num == 0x1A || int_num == 0x33)) {
         printf("INT%02X AX=%04X => ack\n", int_num, s->ax);
         s->cf = 0; s->ax = 0; s->dx = 0; s->bx = 0; s->cx = 0; return 1;
@@ -169,22 +224,38 @@ int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
 }
 
 int guest_port_in8(GuestState *s, uint16_t port, uint8_t *out_value) {
-    int rc = (s && s->io) ? (int)guest_io_in8(s->io, port, out_value)
-                          : (int)GUEST_IO_ERR_INVALID_ARGUMENT;
-    printf("PORT IN8 port=0x%04X value=0x%02X status=%d ip=0x%04X\n",
-           port, (out_value && rc == GUEST_IO_OK) ? *out_value : 0, rc, s ? s->ip : 0);
+    /* Prefer scripted 0x201 when attached (differential tests). */
+    if (s && s->io && port == 0x0201) {
+        int rc = (int)guest_io_in8(s->io, port, out_value);
+        printf("PORT IN8 port=0x%04X value=0x%02X status=%d ip=0x%04X\n", port, (out_value && rc==GUEST_IO_OK)?*out_value:0, rc, s->ip);
+        fflush(stdout); return rc;
+    }
+    if(out_value) *out_value = 0x00;
+    if (port == 0x3DA) { static uint8_t t=0; if(out_value) *out_value = (t++ & 8) ? 8 : 0; return 0; }
+    if ((port >= 0x3C0 && port <= 0x3DF) || (port >= 0x3B0 && port <= 0x3BF)) return 0;
+    if (port == 0x21 || port == 0xA1 || port == 0x20 || port == 0xA0) return 0;
+    if (port == 0x60 || port == 0x64 || port == 0x61) return 0;
+    if (port == 0x40 || port == 0x41 || port == 0x42 || port == 0x43) return 0;
+    g_unhandled_port_in++;
+    printf("PORT IN8 port=0x%04X => UNHANDLED ip=0x%04X\n", port, s ? s->ip : 0);
     fflush(stdout);
-    return rc;
+    return (int)GUEST_IO_ERR_UNSUPPORTED_PORT;
 }
 int guest_port_out8(GuestState *s, uint16_t port, uint8_t value) {
-    int rc = (s && s->io) ? (int)guest_io_out8(s->io, port, value)
-                          : (int)GUEST_IO_ERR_INVALID_ARGUMENT;
-    printf("PORT OUT8 port=0x%04X value=0x%02X status=%d ip=0x%04X\n",
-           port, value, rc, s ? s->ip : 0);
+    if (s && s->io && port == 0x0201) {
+        int rc = (int)guest_io_out8(s->io, port, value);
+        printf("PORT OUT8 port=0x%04X value=0x%02X status=%d ip=0x%04X\n", port, value, rc, s->ip);
+        fflush(stdout); return rc;
+    }
+    if ((port >= 0x3C0 && port <= 0x3DF) || (port >= 0x3B0 && port <= 0x3BF)) return 0; /* VGA */
+    if (port == 0x43 || port == 0x40 || port == 0x41 || port == 0x42) return 0; /* PIT */
+    if (port == 0x20 || port == 0x21 || port == 0xA0 || port == 0xA1) return 0; /* PIC */
+    if (port == 0x61) return 0; /* PC speaker */
+    g_unhandled_port_out++;
+    printf("PORT OUT8 port=0x%04X value=0x%02X => UNHANDLED ip=0x%04X\n", port, value, s ? s->ip : 0);
     fflush(stdout);
-    return rc;
+    return (int)GUEST_IO_ERR_UNSUPPORTED_PORT;
 }
-
 int main(int argc, char **argv) {
     const size_t mem_len = GUEST_MEM_MIN_SIZE;
     unsigned long load_segment_ul = 0x1000;
@@ -214,6 +285,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     exe_path = argv[1];
+    set_base_dir(exe_path);
     if (argc >= 3 && !parse_number(argv[2], &load_segment_ul)) {
         fprintf(stderr, "invalid load segment: %s\n", argv[2]);
         return 2;
@@ -334,7 +406,6 @@ int main(int argc, char **argv) {
     discovered_entry(&s, mem, mem_len);
     { int n; for(n=0;n<256;n++) if (g_unhandled_int[n]) printf("UNHANDLED INT %02Xh count=%u\n", n, g_unhandled_int[n]); }
 
-    { int n; for(n=0;n<256;n++) if (g_unhandled_int[n]) printf("UNHANDLED INT %02Xh count=%u\n", n, g_unhandled_int[n]); }
     printf("HALT halted=%u error_code=0x%04X ip=0x%04X cs=0x%04X ds=0x%04X es=0x%04X ss=0x%04X fs=0x%04X gs=0x%04X\n",
            s.halted, s.error_code, s.ip, s.cs, s.ds, s.es, s.ss, s.fs, s.gs);
     printf("REGS AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X FLAGS ZF=%u SF=%u PF=%u CF=%u OF=%u IF=%u IRQ_SHADOW=%u\n",
