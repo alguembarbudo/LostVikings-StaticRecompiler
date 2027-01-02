@@ -32,6 +32,9 @@ typedef struct {
     uint8_t seg_ovr_active;
     uint8_t _pad_seg_ovr;
     uint16_t seg_ovr;
+    /* 386 segment regs (appended, preserve offsets). */
+    uint16_t fs;
+    uint16_t gs;
 } GuestState;
 
 static inline void guest_reset(GuestState *s) {

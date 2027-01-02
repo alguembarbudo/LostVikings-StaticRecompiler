@@ -247,12 +247,12 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 out.push_str(" }\n");
             }
             IrOp::PushSeg { seg } => {
-                let rv = match seg { 0=>"s->es", 2=>"s->ss", 3=>"s->ds", _=>"s->cs" };
+                let rv = match seg { 0=>"s->es", 1=>"s->cs", 2=>"s->ss", 3=>"s->ds", 4=>"s->fs", 5=>"s->gs", _=>"s->cs" };
                 let _ = writeln!(out, "    if (!guest_push16(s, mem, mem_len, {rv})) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }}");
             }
             IrOp::PopSeg { seg } => {
                 out.push_str("    { uint16_t v=0; if (!guest_pop16(s, mem, mem_len, &v)) { s->ax=ax; s->halted=1; s->error_code=2; return; } ");
-                let set = match seg { 0=>"s->es=v;", 2=>"s->ss=v;", 3=>"s->ds=v;", _=>"s->cs=v;" };
+                let set = match seg { 0=>"s->es=v;", 1=>"s->cs=v;", 2=>"s->ss=v;", 3=>"s->ds=v;", 4=>"s->fs=v;", 5=>"s->gs=v;", _=>"s->cs=v;" };
                 out.push_str(set);
                 out.push_str(" }\n");
             }
@@ -264,13 +264,13 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    {{ uint8_t v=0; if (!guest_read8(mem, mem_len, s->ds, 0x{addr:04X}, &v)) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint8_t rr=(uint8_t)(v & 0x{imm:02X}u); s->zf=(rr==0); s->sf=(uint8_t)(rr>>7); uint8_t p=rr; p^=p>>4; p^=p>>2; p^=p>>1; s->pf=(uint8_t)((p&1)==0); s->cf=0; s->of=0; s->af_defined=0; }}");
             }
             IrOp::MovSregToReg16 { dst, sreg } => {
-                let sv = match sreg { 0=>"s->es", 1=>"s->cs", 2=>"s->ss", 3=>"s->ds", _=>"{ s->ax=ax; s->halted=1; s->error_code=2; return; } 0" };
+                let sv = match sreg { 0=>"s->es", 1=>"s->cs", 2=>"s->ss", 3=>"s->ds", 4=>"s->fs", 5=>"s->gs", _=>"{ s->ax=ax; s->halted=1; s->error_code=2; return; } 0" };
                 let set = match dst { crate::ir::Reg16::AX=>"ax = sv;".to_string(), crate::ir::Reg16::CX=>"s->cx = sv;".to_string(), crate::ir::Reg16::DX=>"s->dx = sv;".to_string(), crate::ir::Reg16::BX=>"s->bx = sv;".to_string(), crate::ir::Reg16::SP=>"s->sp = sv;".to_string(), crate::ir::Reg16::BP=>"s->bp = sv;".to_string(), crate::ir::Reg16::SI=>"s->si = sv;".to_string(), crate::ir::Reg16::DI=>"s->di = sv;".to_string() };
                 let _ = writeln!(out, "    {{ uint16_t sv = {sv}; {set} }}");
             }
             IrOp::MovReg16ToSreg { sreg, src } => {
                 let rv = match src { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
-                let set = match sreg { 0=>"s->es = rv;", 1=>"s->cs = rv;", 2=>"s->ss = rv;", 3=>"s->ds = rv;", _=>"{ s->ax=ax; s->halted=1; s->error_code=2; return; }" };
+                let set = match sreg { 0=>"s->es = rv;", 1=>"s->cs = rv;", 2=>"s->ss = rv;", 3=>"s->ds = rv;", 4=>"s->fs = rv;", 5=>"s->gs = rv;", _=>"{ s->ax=ax; s->halted=1; s->error_code=2; return; }" };
                 let _ = writeln!(out, "    {{ uint16_t rv = {rv}; {set} }}");
             }
             IrOp::AluReg16Imm { reg, op, imm } => {
@@ -354,12 +354,12 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             }
             IrOp::MovEa16ToSreg { sreg, ea } => {
                 let ea_e = ea_expr(ea); let seg = ea_seg(ea);
-                let dst = match sreg { 0=>"s->es", 3=>"s->ds", 2=>"s->ss", _=> { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported MOV Sreg,ea */\n"); continue; } };
+                let dst = match sreg { 0=>"s->es", 1=>"s->cs", 2=>"s->ss", 3=>"s->ds", 4=>"s->fs", 5=>"s->gs", _=> { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported MOV Sreg,ea */\n"); continue; } };
                 let _ = writeln!(out, "    {{ uint16_t v=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&v)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} {dst}=v; }}");
             }
             IrOp::MovSregToEa16 { ea, sreg } => {
                 let ea_e = ea_expr(ea); let seg = ea_seg(ea);
-                let src = match sreg { 0=>"s->es", 1=>"s->cs", 2=>"s->ss", 3=>"s->ds", _=> { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported MOV ea,Sreg */\n"); continue; } };
+                let src = match sreg { 0=>"s->es", 1=>"s->cs", 2=>"s->ss", 3=>"s->ds", 4=>"s->fs", 5=>"s->gs", _=> { out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* unsupported MOV ea,Sreg */\n"); continue; } };
                 let _ = writeln!(out, "    {{ uint16_t ea={ea_e}; if(!guest_write16(mem,mem_len,{seg},ea,{src})){{s->ax=ax;s->halted=1;s->error_code=2;return;}} }}");
             }
             IrOp::AluReg8Imm { reg, op, imm } => {
@@ -783,7 +783,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    {{ uint16_t sv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&sv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} int32_t r=(int32_t)(int16_t)({dv})*(int32_t)(int16_t)sv; {dv}=(uint16_t)r; s->cf=!((r>=-32768)&&(r<=32767)); s->of=s->cf; s->af_defined=0; }}");
             }
             IrOp::SegOverride { seg } => {
-                let sv = match *seg { 0x26=>"s->es", 0x2E=>"s->cs", 0x36=>"s->ss", 0x3E=>"s->ds", _=>"" };
+                let sv = match *seg { 0x26=>"s->es", 0x2E=>"s->cs", 0x36=>"s->ss", 0x3E=>"s->ds", 0x64=>"s->fs", 0x65=>"s->gs", _=>"" };
                 if sv.is_empty() {
                     let _ = writeln!(out, "    // unsupported segment override 0x{seg:02X}");
                     out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
