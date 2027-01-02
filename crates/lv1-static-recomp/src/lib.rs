@@ -3,6 +3,7 @@ pub mod codegen_c;
 pub mod decoder;
 pub mod discovery;
 pub mod ir;
+pub mod mz;
 
 pub const CANDIDATE_A_START: u16 = 0x2352;
 pub const CANDIDATE_A_END: u16 = 0x237E;
