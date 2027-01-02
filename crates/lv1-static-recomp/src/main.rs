@@ -1,4 +1,4 @@
-use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, discovery, ir, mz,
+use lv1_static_recomp::{address, codegen_aarch64, codegen_c, decoder, discovery, ir, mz,
     CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START,
     CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START,
     CANDIDATE_C_BYTES, CANDIDATE_C_END, CANDIDATE_C_START,
@@ -183,7 +183,8 @@ fn main() {
                 let data = std::fs::read(&exe).map_err(|e| format!("read exe: {e}"))?;
                 let (info, load) = mz::load_image(&data).map_err(|e| e.to_string())?;
                 let mut roots: Vec<discovery::Root> = Vec::new();
-                let entry = ((info.cs as u32) << 4) + info.ip as u32;
+                let entry_address = address::CodeAddress::new(info.cs, info.ip);
+                let entry = entry_address.linear_load_offset();
                 if entry <= 0xFFFF { roots.push(discovery::Root{ offset: entry as u16, provenance: format!("mz_entry_csip_{:04X}:{:04X}", info.cs, info.ip) }); }
                 let mut i = 2;
                 while i < args.len() {
@@ -211,7 +212,8 @@ fn main() {
                 let (info, load) = mz::load_image(&data).map_err(|e| e.to_string())?;
                 let mut roots: Vec<discovery::Root> = Vec::new();
                 // default root: MZ entry point linear in load image
-                let entry = (info.cs as u32) * 16 + (info.ip as u32);
+                let entry_address = address::CodeAddress::new(info.cs, info.ip);
+                let entry = entry_address.linear_load_offset();
                 if entry <= 0xFFFF { roots.push(discovery::Root{ offset: entry as u16, provenance: format!("mz_entry_csip_{:04X}:{:04X}", info.cs, info.ip) }); }
                 // optional extra roots
                 let mut i = 0usize;
