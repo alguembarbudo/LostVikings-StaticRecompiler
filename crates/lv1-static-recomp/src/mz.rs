@@ -1,5 +1,7 @@
 //! Strict, read-only parser for DOS MZ headers and relocation coordinates.
-//! This module does not emulate DOS loading or apply relocations.
+//! This module does not emulate DOS loading or apply relocations. The current
+//! decoder/discovery API still uses u16 offsets, so it cannot yet traverse an
+//! MZ load image larger than one 64-KiB code segment.
 use std::fmt;
 
 const MZ_HEADER_MIN: usize = 0x1C;
@@ -74,7 +76,7 @@ pub fn parse_mz(file: &[u8]) -> Result<MzImage<'_>, MzError> {
     }
     let bytes_last_page = word(file, 2);
     let pages = word(file, 4);
-    if pages == 0 || bytes_last_page > PAGE_SIZE as u16 {
+    if pages == 0 || bytes_last_page >= PAGE_SIZE as u16 {
         return Err(MzError::InvalidPageCount);
     }
     let declared_file_size = if bytes_last_page == 0 {
