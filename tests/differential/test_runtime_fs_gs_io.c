@@ -4,10 +4,9 @@
 #include <stdlib.h>
 #include "guest_rt.h"
 #include "guest_io.h"
-#include "guest_port.h"
-#include "guest_int.h"
 
 void candidate_fs_gs_io(GuestState *s, uint8_t *mem, size_t mem_len);
+int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num);
 
 static int failures;
 static void check(int condition, const char *message) {
