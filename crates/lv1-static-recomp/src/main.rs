@@ -1,4 +1,4 @@
-use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, discovery, ir, mz,
+use lv1_static_recomp::{address, codegen_aarch64, codegen_c, decoder, discovery, ir, mz,
     CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START,
     CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START,
     CANDIDATE_C_BYTES, CANDIDATE_C_END, CANDIDATE_C_START,
@@ -183,7 +183,8 @@ fn main() {
                 let data = std::fs::read(&exe).map_err(|e| format!("read exe: {e}"))?;
                 let (info, load) = mz::load_image(&data).map_err(|e| e.to_string())?;
                 let mut roots: Vec<discovery::Root> = Vec::new();
-                let entry = ((info.cs as u32) << 4) + info.ip as u32;
+                let entry_address = address::CodeAddress::new(info.cs, info.ip);
+                let entry = entry_address.linear_load_offset();
                 if entry <= 0xFFFF { roots.push(discovery::Root{ offset: entry as u16, provenance: format!("mz_entry_csip_{:04X}:{:04X}", info.cs, info.ip) }); }
                 let mut i = 2;
                 while i < args.len() {
@@ -211,7 +212,8 @@ fn main() {
                 let (info, load) = mz::load_image(&data).map_err(|e| e.to_string())?;
                 let mut roots: Vec<discovery::Root> = Vec::new();
                 // default root: MZ entry point linear in load image
-                let entry = (info.cs as u32) * 16 + (info.ip as u32);
+                let entry_address = address::CodeAddress::new(info.cs, info.ip);
+                let entry = entry_address.linear_load_offset();
                 if entry <= 0xFFFF { roots.push(discovery::Root{ offset: entry as u16, provenance: format!("mz_entry_csip_{:04X}:{:04X}", info.cs, info.ip) }); }
                 // optional extra roots
                 let mut i = 0usize;
@@ -225,6 +227,7 @@ fn main() {
                 for ins in d.instructions.values() { for b in 0..ins.len { covered.insert(ins.offset.wrapping_add(b)); } }
                 let mut out = String::new();
                 out.push_str(&format!("MZ header_size=0x{:X} cs:ip={:04X}:{:04X} ss:sp={:04X}:{:04X} load_size=0x{:X}\n", info.header_size, info.cs, info.ip, info.ss, info.sp, load.len()));
+                out.push_str(&format!("relocations={} address_model=u16 load_tail_unaddressable=0x{:X}\n", info.reloc_count, load.len().saturating_sub(0x1_0000)));
                 out.push_str(&format!("roots={} instructions={} covered_bytes={} edges={} failures={} overlaps={} unresolved_indirect={}\n",
                     d.roots.len(), d.instructions.len(), covered.len(), d.edges.len(), d.failures.len(), d.overlaps.len(), d.unresolved_indirect.len()));
                 out.push_str("failures_first:\n");

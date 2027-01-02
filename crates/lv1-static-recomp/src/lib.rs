@@ -1,3 +1,4 @@
+pub mod address;
 pub mod codegen_aarch64;
 pub mod codegen_c;
 pub mod decoder;
