@@ -6,9 +6,19 @@
 #include "guest_io.h"
 
 void candidate_fs_gs_io(GuestState *s, uint8_t *mem, size_t mem_len);
-int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num);
 
 static int failures;
+static unsigned int int21_calls;
+
+/* Test-owned strong hook: verify generated INT dispatch, without emulating DOS. */
+int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
+    (void)s;
+    (void)mem;
+    (void)mem_len;
+    if (int_num != 0x21) return 0;
+    int21_calls++;
+    return 1;
+}
 static void check(int condition, const char *message) {
     if (!condition) {
         printf("FAIL: %s\n", message);
@@ -56,10 +66,6 @@ int main(void) {
           "initialize verified 0x201 trace");
     s.io = &io;
 
-    /* The default INT hook remains fail-closed and does not disable PORT I/O. */
-    check(guest_int(&s, mem, (uint32_t)mem_len, 0x21) == 0,
-          "unmodeled INT remains unhandled");
-
     candidate_fs_gs_io(&s, mem, mem_len);
 
     printf("CASE fs_gs_segment_ops_plus_gameport_201\n");
@@ -71,6 +77,7 @@ int main(void) {
     check_u16(s.gs, 0x3000, "MOV/PUSH/POP GS");
     check_u16(s.ax, 0x005A, "IN AL,DX updated AL");
     check_u16(s.dx, GUEST_IO_GAMEPORT_201, "DX remains port 0x201");
+    check(int21_calls == 1, "generated INT 21h reached the test hook");
 
     {
         uint16_t value = 0;

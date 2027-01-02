@@ -21,7 +21,7 @@ cargo run -q -p lv1-static-recomp -- emit-c --candidate-k | Set-Content -Encodin
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "F8 F9 FA FB C3" --start 0x0100 --end 0x0104 --name candidate_flags | Set-Content -Encoding UTF8 out/generated_candidate_flags.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 8B 0E AA 00 89 0E AC 00 8B D9 8B C3 C3" --start 0x100 --end 0x10F --name cand_regs | Set-Content -Encoding UTF8 out/generated_cand_regs.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 B8 AA 00 EE EC C3" --start 0x100 --end 0x108 --name cand_io | Set-Content -Encoding UTF8 out/generated_cand_io.c
-cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "B8 00 20 8E E0 B8 00 30 8E E8 8C E0 A3 00 40 8C E8 A3 02 40 BB 34 12 0F A0 B8 00 00 8E E0 0F A1 0F A8 B8 00 00 8E E8 0F A9 BA 01 02 B0 FF EE EC C3" --start 0x0100 --end 0x0130 --name candidate_fs_gs_io | Set-Content -Encoding UTF8 out/generated_fs_gs_io.c
+cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "B8 00 20 8E E0 B8 00 30 8E E8 8C E0 A3 00 40 8C E8 A3 02 40 BB 34 12 0F A0 B8 00 00 8E E0 0F A1 0F A8 B8 00 00 8E E8 0F A9 BA 01 02 B0 FF EE EC CD 21 C3" --start 0x0100 --end 0x0132 --name candidate_fs_gs_io | Set-Content -Encoding UTF8 out/generated_fs_gs_io.c
 
 Write-Host "== host compile+run differential =="
 $mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
