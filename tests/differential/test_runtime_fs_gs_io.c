@@ -74,6 +74,12 @@ int main(void) {
 
     {
         uint16_t value = 0;
+        check(guest_read16(mem, mem_len, s.ds, 0x4000, &value),
+              "read back MOV AX,FS result");
+        check_u16(value, 0x2000, "MOV AX,FS value");
+        check(guest_read16(mem, mem_len, s.ds, 0x4002, &value),
+              "read back MOV AX,GS result");
+        check_u16(value, 0x3000, "MOV AX,GS value");
         check(guest_read16(mem, mem_len, s.fs, 0x1234, &value),
               "read back FS override address");
         check_u16(value, 0xBEEF, "FS override stored word");

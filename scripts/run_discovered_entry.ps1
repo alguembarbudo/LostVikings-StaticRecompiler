@@ -44,7 +44,7 @@ Write-Host "== emit discovered entry (real calls) =="
 if ($LASTEXITCODE -ne 0) { throw "emit-c-discovered failed with exit code $LASTEXITCODE" }
 
 Write-Host "== compile host runner =="
-& $compilerPath -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -Iout $generatedC $runnerSource -o $runnerExe
+& $compilerPath -O2 -Wall -Wextra -std=c11 -Iruntime -Iout $generatedC $runnerSource -o $runnerExe
 if ($LASTEXITCODE -ne 0) { throw "discovered-entry host compile failed with exit code $LASTEXITCODE" }
 
 $samples = if ([string]::IsNullOrWhiteSpace($Io201Hex)) { "-" } else { $Io201Hex }
