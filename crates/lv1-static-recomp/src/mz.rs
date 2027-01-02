@@ -185,7 +185,7 @@ mod tests {
         f[0x0E..0x10].copy_from_slice(&2u16.to_le_bytes());
         f[0x10..0x12].copy_from_slice(&0x100u16.to_le_bytes());
         f[0x18..0x1A].copy_from_slice(&0x1Cu16.to_le_bytes());
-        f[0x1C..0x20].copy_from_slice(&4u16.to_le_bytes()); // offset 4, segment 0
+        f[0x1C..0x1E].copy_from_slice(&4u16.to_le_bytes()); // offset 4\n        f[0x1E..0x20].copy_from_slice(&0u16.to_le_bytes()); // segment 0
         f[68..70].copy_from_slice(&0x1234u16.to_le_bytes());
         f
     }
