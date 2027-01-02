@@ -80,20 +80,35 @@ static int dos_open_readonly(const char *name) {
 static void apply_dos_version_env(GuestState *s) {
     const char *v = getenv("LV1_DOS_VERSION");
     unsigned major = 5, minor = 0;
+    uint16_t bx = 0xFF00, cx = 0x0000; /* DOSBox-X measured defaults; evidence-based. */
+    const char *src = "default";
     if (v && *v) {
-        char *end = NULL;
-        unsigned long maj = strtoul(v, &end, 10);
-        unsigned long minv = 0;
-        if (end != v && maj <= 255 && (*end == '.' || *end == ',')) {
-            char *end2 = NULL; minv = strtoul(end + 1, &end2, 10);
-            if (end2 != end + 1 && *end2 == '\0' && minv <= 255) { major = (unsigned)maj; minor = (unsigned)minv; }
-            else { fprintf(stderr, "WARN: invalid LV1_DOS_VERSION='%s' (use major.minor), using default 5.0\n", v); major = 5; minor = 0; v = NULL; }
-        } else if (end != v && *end == '\0' && maj <= 255) { major = (unsigned)maj; minor = 0; }
-        else { fprintf(stderr, "WARN: invalid LV1_DOS_VERSION='%s' (use major.minor), using default 5.0\n", v); major = 5; minor = 0; v = NULL; }
+        /* Format: major.minor[,BX,CX] (BX/CX optional, hex/dec). */
+        char buf[96]; char *save=NULL; char *tok; char tmp[96];
+        strncpy(buf, v, sizeof(buf)-1); buf[sizeof(buf)-1]=0;
+        strncpy(tmp, buf, sizeof(tmp)-1); tmp[sizeof(tmp)-1]=0;
+        tok = strtok_r(tmp, ",; ", &save);
+        if (tok) {
+            char *end=NULL; unsigned long maj=strtoul(tok,&end,10); unsigned long minv=0; int ok=0;
+            if (end!=tok && maj<=255 && (*end=='.' || *end==',')) { char *end2=NULL; minv=strtoul(end+1,&end2,10); if(end2!=end+1 && *end2=='\0' && minv<=255){ major=(unsigned)maj; minor=(unsigned)minv; ok=1; } }
+            else if (end!=tok && *end=='\0' && maj<=255) { major=(unsigned)maj; minor=0; ok=1; }
+            if (ok) {
+                src = "LV1_DOS_VERSION";
+                char *tb = strtok_r(NULL, ",; ", &save);
+                char *tc = strtok_r(NULL, ",; ", &save);
+                if (tb && tc) {
+                    char *e1=NULL,*e2=NULL; unsigned long vb=strtoul(tb,&e1,0); unsigned long vc=strtoul(tc,&e2,0);
+                    if (!(*e1||*e2||vb>0xFFFFul||vc>0xFFFFul)) { bx=(uint16_t)vb; cx=(uint16_t)vc; }
+                    else fprintf(stderr, "WARN: invalid BX/CX in LV1_DOS_VERSION='%s', using defaults\n", v);
+                }
+            } else {
+                fprintf(stderr, "WARN: invalid LV1_DOS_VERSION='%s' (use major.minor[,BX,CX]), using default 5.0\n", v);
+            }
+        }
     }
     s->ax = (uint16_t)((minor << 8) | (major & 0xFF));
-    s->bx = 0; s->cx = 0; s->cf = 0;
-    printf("INT21 AH=30 version => %u.%u (AX=%04X source=%s)\n", major, minor, s->ax, (v && *v) ? "LV1_DOS_VERSION" : "default");
+    s->bx = bx; s->cx = cx; s->cf = 0;
+    printf("INT21 AH=30 version => %u.%u (AX=%04X BX=%04X CX=%04X source=%s)\n", major, minor, s->ax, s->bx, s->cx, src);
 }
 
 static void apply_disk_info_env(GuestState *s) {
