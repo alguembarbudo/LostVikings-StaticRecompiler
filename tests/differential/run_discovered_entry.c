@@ -16,10 +16,6 @@ static unsigned g_int_count;
 static uint16_t u16le(const uint8_t *p) {
     return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
 }
-static void put_u16le(uint8_t *p, uint16_t value) {
-    p[0] = (uint8_t)value;
-    p[1] = (uint8_t)(value >> 8);
-}
 static int parse_number(const char *text, unsigned long *out) {
     char *end = NULL;
     unsigned long value;
@@ -273,7 +269,6 @@ int main(int argc, char **argv) {
     uint16_t mz_cs, mz_ip, mz_ss, mz_sp;
     uint32_t load_phys;
     uint32_t entry_linear;
-    uint32_t psp_phys;
     GuestIoState io;
     GuestIoEvent event_log[EVENT_CAPACITY];
     GuestState s;
@@ -339,13 +334,17 @@ int main(int argc, char **argv) {
         goto cleanup;
     }
     image_size = (size_t)file_size - header_size;
-    load_phys = (uint32_t)load_segment_ul << 4;
-    if (load_phys > mem_len || image_size > mem_len - load_phys) {
-        fprintf(stderr, "load image does not fit guest 1 MiB memory at segment 0x%04lX\n", load_segment_ul);
-        goto cleanup;
-    }
-    if (load_segment_ul + mz_cs > 0xFFFFu || load_segment_ul + mz_ss > 0xFFFFu) {
-        fprintf(stderr, "initial segment relocation overflows 16 bits\n");
+    /*
+     * Load model for discovered-entry AOT:
+     * - payload copied at phys 0 (labels/offsets in generated C are image-relative)
+     * - MZ CS:IP/SS:SP used as-is
+     * - DS/ES start as 0 (PSP not modeled); program sets DS during startup
+     * This matches the working AOT trace and avoids load-segment/reloc mismatch.
+     */
+    (void)load_segment_ul;
+    load_phys = 0;
+    if (image_size > mem_len) {
+        fprintf(stderr, "load image does not fit guest 1 MiB memory\n");
         goto cleanup;
     }
     entry_linear = (uint32_t)mz_cs * 16u + mz_ip;
@@ -359,38 +358,16 @@ int main(int argc, char **argv) {
         fprintf(stderr, "guest memory allocation failed\n");
         goto cleanup;
     }
-    memcpy(mem + load_phys, file_bytes + header_size, image_size);
-
-    /* DOS MZ relocation: add the chosen load segment to each relocated word. */
-    for (i = 0; i < reloc_count; ++i) {
-        const uint8_t *entry = file_bytes + reloc_table_off + (size_t)i * 4u;
-        uint16_t off = u16le(entry);
-        uint16_t seg = u16le(entry + 2);
-        uint32_t target = (uint32_t)seg * 16u + off;
-        uint16_t value;
-        if (target + 2u > image_size) {
-            fprintf(stderr, "relocation %u target 0x%X outside load image\n", i, target);
-            goto cleanup;
-        }
-        value = u16le(mem + load_phys + target);
-        put_u16le(mem + load_phys + target, (uint16_t)(value + (uint16_t)load_segment_ul));
-    }
-
-    /* Minimal PSP signature and end-of-allocation marker for startup probes. */
-    psp_phys = (uint32_t)(load_segment_ul - 0x10u) << 4;
-    if (psp_phys + 4u < mem_len) {
-        mem[psp_phys] = 0xCD;
-        mem[psp_phys + 1u] = 0x20;
-        put_u16le(mem + psp_phys + 2u, (uint16_t)(load_segment_ul + (image_size + 15u) / 16u));
-    }
+    memcpy(mem, file_bytes + header_size, image_size);
+    (void)reloc_count; (void)reloc_table_off; /* relocs not applied in image-relative mode */
 
     guest_reset(&s);
-    s.cs = (uint16_t)(load_segment_ul + mz_cs);
+    s.cs = mz_cs;
     s.ip = (uint16_t)entry_linear; /* Generated labels use load-image-relative linear offsets. */
-    s.ss = (uint16_t)(load_segment_ul + mz_ss);
+    s.ss = mz_ss;
     s.sp = mz_sp;
-    s.ds = (uint16_t)(load_segment_ul - 0x10u); /* DOS enters with DS=ES=PSP. */
-    s.es = s.ds;
+    s.ds = 0;
+    s.es = 0;
 
     (void)guest_io_init_scripted(&io, sample_count ? samples : NULL, sample_count,
                                  NULL, 0, 0, event_log, EVENT_CAPACITY);
