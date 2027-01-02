@@ -80,7 +80,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
     let mut out = String::new();
     out.push_str("// AOT-generated C for LV1 Candidate A; memory uses real-mode DS:offset.\n");
     out.push_str("// GuestState layout and segmented memory helpers come from runtime/guest_rt.h.\n");
-    out.push_str("#include <stdint.h>\n#include <stddef.h>\n#include \"guest_rt.h\"\n#include \"guest_irq.h\"\n#include \"guest_io.h\"\n#include \"guest_int.h\"\n\n");
+    out.push_str("#include <stdint.h>\n#include <stddef.h>\n#include \"guest_rt.h\"\n#include \"guest_irq.h\"\n#include \"guest_io.h\"\n#include \"guest_port.h\"\n#include \"guest_int.h\"\n\n");
     let _ = writeln!(out, "void {}(GuestState* s, uint8_t* mem, size_t mem_len) {{", opts.function_name);
     out.push_str("    if (!s || !mem || mem_len < GUEST_MEM_MIN_SIZE) { if (s) { s->halted=1; s->error_code=2; } return; }\n");
     out.push_str("    uint16_t ax = s->ax;\n");
@@ -169,10 +169,10 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let _ = writeln!(out, "    {{ uint8_t v8 = {sv}; {set} }}");
             }
             IrOp::InAlDx => {
-                out.push_str("    { if (!s->io) { s->ax=ax; s->halted=1; s->error_code=2; return; } uint8_t v8=0; int rc = (int)guest_io_in8(s->io, s->dx, &v8); if (rc != GUEST_IO_OK) { s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return; } ax = (uint16_t)((ax & 0xFF00u) | v8); }\n");
+                out.push_str("    { uint8_t v8=0; int rc = (int)guest_port_in8(s, s->dx, &v8); if (rc != GUEST_IO_OK) { s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return; } ax = (uint16_t)((ax & 0xFF00u) | v8); }\n");
             }
             IrOp::OutDxAl => {
-                out.push_str("    { if (!s->io) { s->ax=ax; s->halted=1; s->error_code=2; return; } int rc = (int)guest_io_out8(s->io, s->dx, (uint8_t)(ax & 0xFFu)); if (rc != GUEST_IO_OK) { s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return; } }\n");
+                out.push_str("    { int rc = (int)guest_port_out8(s, s->dx, (uint8_t)(ax & 0xFFu)); if (rc != GUEST_IO_OK) { s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return; } }\n");
             }
             IrOp::OrAxMem16 { addr } | IrOp::XorAxMem16 { addr } | IrOp::AndAxMem16 { addr } => {
                 out.push_str("    { uint16_t value;\n");
@@ -823,22 +823,22 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 continue;
             }
             IrOp::InAlImm8 { imm } => {
-                let _ = writeln!(out, "    {{ if (!s->io) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} uint8_t v=0; int rc=(int)guest_io_in8(s->io,0x{imm:02X}u,&v); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} ax=(uint16_t)((ax&0xFF00u)|v); }}");
+                let _ = writeln!(out, "    {{ uint8_t v=0; int rc=(int)guest_port_in8(s,0x{imm:02X}u,&v); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} ax=(uint16_t)((ax&0xFF00u)|v); }}");
             }
-            IrOp::InAxImm8 { .. } => {
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* IN AX,imm8: 16-bit port IO not supported */\n");
+            IrOp::InAxImm8 { imm } => {
+                let _ = writeln!(out, "    {{ uint16_t v=0; int rc=(int)guest_port_in16(s,0x{imm:02X}u,&v); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} ax=v; }}");
             }
             IrOp::InAxDx => {
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* IN AX,DX: 16-bit port IO not supported */\n");
+                out.push_str("    { uint16_t v=0; int rc=(int)guest_port_in16(s,s->dx,&v); if(rc!=GUEST_IO_OK){ s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return; } ax=v; }\n");
             }
             IrOp::OutImm8Al { imm } => {
-                let _ = writeln!(out, "    {{ if (!s->io) {{ s->ax=ax; s->halted=1; s->error_code=2; return; }} int rc=(int)guest_io_out8(s->io,0x{imm:02X}u,(uint8_t)(ax&0xFFu)); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} }}");
+                let _ = writeln!(out, "    {{ int rc=(int)guest_port_out8(s,0x{imm:02X}u,(uint8_t)(ax&0xFFu)); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} }}");
             }
-            IrOp::OutImm8Ax { .. } => {
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* OUT imm8,AX: 16-bit port IO not supported */\n");
+            IrOp::OutImm8Ax { imm } => {
+                let _ = writeln!(out, "    {{ int rc=(int)guest_port_out16(s,0x{imm:02X}u,ax); if(rc!=GUEST_IO_OK){{s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return;}} }}");
             }
             IrOp::OutDxAx => {
-                out.push_str("    s->ax=ax; s->halted=1; s->error_code=2; return; /* OUT DX,AX: 16-bit port IO not supported */\n");
+                out.push_str("    { int rc=(int)guest_port_out16(s,s->dx,ax); if(rc!=GUEST_IO_OK){ s->ax=ax; s->halted=1; s->error_code=(uint16_t)rc; return; } }\n");
             }
             IrOp::XchgReg8Reg8 { dst, src } => {
                 let get = |r:&crate::ir::Reg8| match r { crate::ir::Reg8::AL=>"ax&0xFFu".to_string(), crate::ir::Reg8::AH=>"(ax>>8)&0xFFu".to_string(), crate::ir::Reg8::CL=>"s->cx&0xFFu".to_string(), crate::ir::Reg8::CH=>"(s->cx>>8)&0xFFu".to_string(), crate::ir::Reg8::DL=>"s->dx&0xFFu".to_string(), crate::ir::Reg8::DH=>"(s->dx>>8)&0xFFu".to_string(), crate::ir::Reg8::BL=>"s->bx&0xFFu".to_string(), crate::ir::Reg8::BH=>"(s->bx>>8)&0xFFu".to_string() };
