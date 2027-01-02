@@ -90,7 +90,20 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
     for ins in &program.instrs {
         let _ = writeln!(out, "loc_{:04X}:", ins.source_offset);
         let _ = writeln!(out, "    s->ip = 0x{:04X};", ins.source_offset);
-        match &ins.op {
+        let (effective_op, _was_seg_override) = match &ins.op {
+            IrOp::SegOverride { seg, inner } => {
+                let sv = match *seg { 0x26=>"s->es", 0x2E=>"s->cs", 0x36=>"s->ss", 0x3E=>"s->ds", 0x64=>"s->fs", 0x65=>"s->gs", _=>"" };
+                if sv.is_empty() {
+                    let _ = writeln!(out, "    // unsupported segment override 0x{seg:02X}");
+                    out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
+                    continue;
+                }
+                let _ = writeln!(out, "    s->seg_ovr = {sv}; s->seg_ovr_active = 1; /* segment override */");
+                (inner.as_ref(), true)
+            }
+            other => (other, false),
+        };
+        match effective_op {
             IrOp::MovAxImm16(imm) => { let _ = writeln!(out, "    ax = 0x{imm:04X};"); }
             IrOp::LoadAxMem16 { addr } => { emit_mem_read(&mut out, *addr, "ax"); }
             IrOp::StoreAxMem16 { addr } => { emit_mem_write(&mut out, *addr, "ax"); }
@@ -177,7 +190,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::OrAxMem16 { addr } | IrOp::XorAxMem16 { addr } | IrOp::AndAxMem16 { addr } => {
                 out.push_str("    { uint16_t value;\n");
                 emit_mem_read(&mut out, *addr, "value");
-                match &ins.op {
+                match effective_op {
                     IrOp::OrAxMem16 { .. } => out.push_str("      ax=(uint16_t)(ax|value);\n"),
                     IrOp::XorAxMem16 { .. } => out.push_str("      ax=(uint16_t)(ax^value);\n"),
                     IrOp::AndAxMem16 { .. } => out.push_str("      ax=(uint16_t)(ax&value);\n"),
@@ -632,7 +645,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::IntImm8 { imm } => {
                 let _ = writeln!(out, "    // INT 0x{imm:02X} (hook; fail-closed if unhandled). Sync AX/state in+out for handler.");
                 out.push_str("    guest_irq_instruction_retired(s);\n");
-                let _ = writeln!(out, "    {{ s->ax=ax; int _ih = guest_int(s, mem, (uint32_t)mem_len, 0x{imm:02X}u); ax=s->ax; if (!_ih) {{ s->halted=1; s->error_code=0x00CD; return; }} }}");
+                let _ = writeln!(out, "    {{ s->ax=ax; int _ih = guest_int(s, mem, (uint32_t)mem_len, 0x{imm:02X}u); ax=s->ax; if (!_ih) {{ s->halted=1; s->error_code=0x00CD; return; }} if (s->halted) {{ s->ax=ax; return; }} }}");
                 let next = ins.source_offset.wrapping_add(ins.source_len);
                 let _ = writeln!(out, "    goto loc_{next:04X};");
                 continue;
@@ -783,15 +796,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
                 let dv = match dst { crate::ir::Reg16::AX=>"ax", crate::ir::Reg16::CX=>"s->cx", crate::ir::Reg16::DX=>"s->dx", crate::ir::Reg16::BX=>"s->bx", crate::ir::Reg16::SP=>"s->sp", crate::ir::Reg16::BP=>"s->bp", crate::ir::Reg16::SI=>"s->si", crate::ir::Reg16::DI=>"s->di" };
                 let _ = writeln!(out, "    {{ uint16_t sv=0; uint16_t ea={ea_e}; if(!guest_read16(mem,mem_len,{seg},ea,&sv)){{s->ax=ax;s->halted=1;s->error_code=2;return;}} int32_t r=(int32_t)(int16_t)({dv})*(int32_t)(int16_t)sv; {dv}=(uint16_t)r; s->cf=!((r>=-32768)&&(r<=32767)); s->of=s->cf; s->af_defined=0; }}");
             }
-            IrOp::SegOverride { seg } => {
-                let sv = match *seg { 0x26=>"s->es", 0x2E=>"s->cs", 0x36=>"s->ss", 0x3E=>"s->ds", 0x64=>"s->fs", 0x65=>"s->gs", _=>"" };
-                if sv.is_empty() {
-                    let _ = writeln!(out, "    // unsupported segment override 0x{seg:02X}");
-                    out.push_str("    s->ax=ax; s->halted=1; s->error_code=0x0026; return;\n");
-                    continue;
-                }
-                let _ = writeln!(out, "    s->seg_ovr = {sv}; s->seg_ovr_active = 1; /* segment override */");
-            }
+            IrOp::SegOverride { .. } => { /* handled above */ }
             IrOp::Nop => { /* no-op */ }
             IrOp::PushImm16 { imm } => {
                 let _ = writeln!(out, "    s->sp -= 2; if(!guest_write16(mem,mem_len,s->ss,s->sp,0x{imm:04X}u)){{s->ax=ax;s->halted=1;s->error_code=2;return;}}");
@@ -992,9 +997,7 @@ pub fn generate_c(program: &IrProgram, opts: &CodegenOptions) -> Result<String, 
             IrOp::Clc => { out.push_str("    s->cf=0;\n"); }
             IrOp::Stc => { out.push_str("    s->cf=1;\n"); }
         }
-        if !matches!(ins.op, IrOp::SegOverride{..}) {
-            out.push_str("    s->seg_ovr_active = 0;\n");
-        }
+        out.push_str("    s->seg_ovr_active = 0;\n");
         out.push_str("    guest_irq_instruction_retired(s);\n");
         let next = ins.source_offset.wrapping_add(ins.source_len);
         let _ = writeln!(out, "    goto loc_{next:04X};");

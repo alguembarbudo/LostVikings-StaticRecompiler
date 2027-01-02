@@ -135,7 +135,7 @@ pub enum IrOp {
     Pusha, Popa, Wait, Hlt,
     ImulRegReg16 { dst: Reg16, src: Reg16 },
     ImulRegEa16 { dst: Reg16, ea: Ea },
-    SegOverride { seg: u8 },
+    SegOverride { seg: u8, inner: Box<IrOp> },
     Nop,
     Unsupported { name: &'static str },
     PushImm16 { imm: u16 },
@@ -239,6 +239,7 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
                 crate::decoder::Ea16::SiDisp(d)=>Ea::SiDisp(*d), crate::decoder::Ea16::DiDisp(d)=>Ea::DiDisp(*d), crate::decoder::Ea16::BpDisp(d)=>Ea::BpDisp(*d), crate::decoder::Ea16::BxDisp(d)=>Ea::BxDisp(*d),
             }
         };
+
         let op = match &d.instr {
             Instr::MovRegImm16 { reg: X86Reg16::AX, imm } => IrOp::MovAxImm16(*imm),
             Instr::MovRegImm16 { reg, imm } => IrOp::MovRegImm16 { reg: map_reg(reg), imm: *imm },
@@ -319,8 +320,8 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::MovReg8Imm8 { reg, imm } => IrOp::MovReg8Imm8 { reg: map_reg8(reg), imm: *imm },
             Instr::PushReg16 { reg } => IrOp::PushReg16 { reg: map_reg(reg) },
             Instr::PopReg16 { reg } => IrOp::PopReg16 { reg: map_reg(reg) },
-            Instr::PushSeg { seg } => if *seg <= 3 { IrOp::PushSeg { seg: *seg } } else { IrOp::Unsupported { name: "PUSH FS/GS" } },
-            Instr::PopSeg { seg } => if *seg <= 3 { IrOp::PopSeg { seg: *seg } } else { IrOp::Unsupported { name: "POP FS/GS" } },
+            Instr::PushSeg { seg } => if *seg <= 5 { IrOp::PushSeg { seg: *seg } } else { IrOp::Unsupported { name: "PUSH seg invalid" } },
+            Instr::PopSeg { seg } => if *seg <= 5 { IrOp::PopSeg { seg: *seg } } else { IrOp::Unsupported { name: "POP seg invalid" } },
             Instr::NotReg16 { reg } => IrOp::NotReg16 { reg: map_reg(reg) },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(reg), imm } if matches!(reg, crate::decoder::X86Reg16::AX) => IrOp::TestAxImm16 { imm: *imm },
             Instr::TestRm16Imm16 { rm: crate::decoder::Rm16::Reg(_), .. } => IrOp::Unsupported { name: "TEST r16,imm16 non-AX form" },
@@ -402,7 +403,13 @@ pub fn lower(decoded: &[DecodedInstr]) -> Result<IrProgram, LowerError> {
             Instr::RepMovsw => IrOp::Movs { w:true, rep:true },
             Instr::Cmpsb => IrOp::Cmps { w:false, rep:false },
             Instr::Cmpsw => IrOp::Cmps { w:true, rep:false },
-            Instr::SegOverride { seg, .. } => IrOp::SegOverride { seg:*seg },
+            Instr::SegOverride { seg, inner } => {
+                let inner_d = DecodedInstr { offset: d.offset, len: d.len, bytes: d.bytes.clone(), instr: (**inner).clone() };
+                let inner_prog = lower(std::slice::from_ref(&inner_d))?;
+                let inner_op = inner_prog.instrs.into_iter().next()
+                    .ok_or_else(|| LowerError{offset:d.offset, reason:"empty seg-override inner lowering".into()})?.op;
+                IrOp::SegOverride { seg:*seg, inner: Box::new(inner_op) }
+            },
             Instr::Nop => IrOp::Nop,
             Instr::IncReg16 { reg } => IrOp::IncReg16 { reg: map_reg(reg) },
             Instr::DecReg16 { reg } => IrOp::DecReg16 { reg: map_reg(reg) },
