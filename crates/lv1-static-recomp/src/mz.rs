@@ -104,7 +104,7 @@ pub fn parse_mz(file: &[u8]) -> Result<MzImage<'_>, MzError> {
     let relocation_end = relocation_table_offset
         .checked_add((relocation_count as usize).checked_mul(4).ok_or(MzError::ArithmeticOverflow)?)
         .ok_or(MzError::ArithmeticOverflow)?;
-    if relocation_table_offset < MZ_HEADER_MIN || relocation_end > header_size {
+    if (relocation_count != 0 && relocation_table_offset < MZ_HEADER_MIN) || relocation_end > header_size {
         return Err(MzError::RelocationTableOutsideHeader {
             start: relocation_table_offset, end: relocation_end, header_size,
         });
