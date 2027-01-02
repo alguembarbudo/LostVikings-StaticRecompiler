@@ -144,8 +144,8 @@ pub fn discover(image: &[u8], roots: &[Root]) -> Discovery {
                                 pc = next;
                             } else {
                                 result.unresolved_indirect.push(pc);
-                                // unknown callee; assume it may return to fallthrough
-                                result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::Fallthrough});
+                                // unknown callee; the return site is still a call continuation
+                                result.edges.push(Edge{source:pc,target:next,kind:EdgeKind::CallContinuation});
                                 pc = next;
                             }
                         }
