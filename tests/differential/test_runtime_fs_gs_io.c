@@ -74,12 +74,31 @@ int main(void) {
 
     {
         uint16_t value = 0;
+        uint16_t override_segment;
+
         check(guest_read16(mem, mem_len, s.ds, 0x4000, &value),
               "read back MOV AX,FS result");
         check_u16(value, 0x2000, "MOV AX,FS value");
         check(guest_read16(mem, mem_len, s.ds, 0x4002, &value),
               "read back MOV AX,GS result");
         check_u16(value, 0x3000, "MOV AX,GS value");
+
+        /* Exercise the same one-shot segment-selection expression emitted by ea_seg(). */
+        s.seg_ovr = s.fs;
+        s.seg_ovr_active = 1;
+        override_segment = s.seg_ovr_active
+            ? (s.seg_ovr_active = 0, s.seg_ovr) : s.ds;
+        check(guest_write16(mem, mem_len, override_segment, 0x1234, 0xBEEF),
+              "write through FS segment override");
+
+        s.seg_ovr = s.gs;
+        s.seg_ovr_active = 1;
+        override_segment = s.seg_ovr_active
+            ? (s.seg_ovr_active = 0, s.seg_ovr) : s.ds;
+        check(guest_write16(mem, mem_len, override_segment, 0x1234, 0xA55A),
+              "write through GS segment override");
+        check(s.seg_ovr_active == 0, "segment override consumed once");
+
         check(guest_read16(mem, mem_len, s.fs, 0x1234, &value),
               "read back FS override address");
         check_u16(value, 0xBEEF, "FS override stored word");
