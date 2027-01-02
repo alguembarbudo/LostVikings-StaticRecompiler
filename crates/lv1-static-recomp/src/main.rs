@@ -1,4 +1,4 @@
-use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir,
+use lv1_static_recomp::{codegen_aarch64, codegen_c, decoder, ir, mz,
     CANDIDATE_A_BYTES, CANDIDATE_A_END, CANDIDATE_A_START,
     CANDIDATE_B_BYTES, CANDIDATE_B_END, CANDIDATE_B_START,
     CANDIDATE_C_BYTES, CANDIDATE_C_END, CANDIDATE_C_START,
@@ -18,6 +18,7 @@ fn usage() -> String {
         "lv1-static-recomp (AOT x86-16 -> C/AArch64 subset)",
         "",
         "Usage:",
+        "  lv1-static-recomp inspect-mz --file <PATH>",
         "  lv1-static-recomp decode --candidate-a|--candidate-b",
         "  lv1-static-recomp decode --bytes-hex <HEX> --start <HEX|DEC> --end <HEX|DEC>",
         "  lv1-static-recomp emit-c --candidate-a|--candidate-b [--allow-call-stub]",
@@ -25,6 +26,8 @@ fn usage() -> String {
         "  lv1-static-recomp emit-c --bytes-hex <HEX> --start <HEX|DEC> --end <HEX|DEC> [--allow-call-stub]",
         "",
         "Notes:",
+        "  - inspect-mz reads the original MZ file without modifying it.",
+        "  - Decoder/discovery still use 16-bit offsets; whole-image traversal is not yet supported.",
         "  - Translates statically (AOT). No runtime x86 interpretation.",
         "  - Unsupported instructions/paths fail fast.",
         "  - Candidate A ZF=1 path is the intended first executable PoC; CALL target remains unresolved.",
@@ -148,6 +151,23 @@ fn main() {
     let cmd = args[1].as_str();
     let res = (|| -> Result<String, String> {
         match cmd {
+            "inspect-mz" => {
+                let path = get_opt(&args, "--file").ok_or("missing --file <PATH>")?;
+                let file = std::fs::read(&path).map_err(|e| format!("cannot read MZ file {path}: {e}"))?;
+                let image = mz::parse_mz(&file).map_err(|e| format!("invalid MZ file: {e}"))?;
+                let h = &image.header;
+                let mut out = String::new();
+                out.push_str(&format!("MZ file: {} bytes\\n", file.len()));
+                out.push_str(&format!("Header: {} bytes; load image: {} bytes\\n", h.header_size, h.load_image_size));
+                out.push_str(&format!("Entry: {:04X}:{:04X}; initial stack: {:04X}:{:04X}\\n", h.initial_cs, h.initial_ip, h.initial_ss, h.initial_sp));
+                out.push_str(&format!("Relocations: {} (table file offset 0x{:04X})\\n", h.relocation_count, h.relocation_table_offset));
+                for (index, r) in image.relocations.iter().enumerate() {
+                    out.push_str(&format!("  [{:02}] {:04X}:{:04X} -> load+0x{:05X}\\n", index, r.segment, r.offset, r.target_load_offset));
+                }
+                out.push_str("NOTE: relocation entries are reported, not applied; no code roots are inferred from them.\\n");
+                out.push_str("NOTE: CFG discovery is not yet wired to this MZ image.\\n");
+                Ok(out)
+            }
             "decode" => {
                 let (buf, start, end, name) = load_input(&args)?;
                 let decoded = decoder::decode_range(&buf, start, end).map_err(|e| e.to_string())?;
