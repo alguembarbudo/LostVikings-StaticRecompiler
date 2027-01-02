@@ -1,0 +1,254 @@
+#include <ctype.h>
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "guest_rt.h"
+#include "guest_io.h"
+
+void discovered_entry(GuestState *s, uint8_t *mem, size_t mem_len);
+
+#define EVENT_CAPACITY 4096u
+static unsigned g_int_count;
+
+static uint16_t u16le(const uint8_t *p) {
+    return (uint16_t)((uint16_t)p[0] | ((uint16_t)p[1] << 8));
+}
+static void put_u16le(uint8_t *p, uint16_t value) {
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+}
+static int parse_number(const char *text, unsigned long *out) {
+    char *end = NULL;
+    unsigned long value;
+    errno = 0;
+    value = strtoul(text, &end, 0);
+    if (errno || end == text || *end != '\0') return 0;
+    *out = value;
+    return 1;
+}
+static int parse_hex_samples(const char *text, uint8_t *out, size_t cap, size_t *count) {
+    int high = -1;
+    size_t n = 0;
+    const unsigned char *p = (const unsigned char *)text;
+    if (!text || strcmp(text, "-") == 0 || *text == '\0') {
+        *count = 0;
+        return 1;
+    }
+    for (; *p; ++p) {
+        int digit;
+        if (isspace(*p) || *p == ',' || *p == ':' || *p == '-') continue;
+        if (*p >= '0' && *p <= '9') digit = *p - '0';
+        else if (*p >= 'a' && *p <= 'f') digit = *p - 'a' + 10;
+        else if (*p >= 'A' && *p <= 'F') digit = *p - 'A' + 10;
+        else return 0;
+        if (high < 0) high = digit;
+        else {
+            if (n >= cap) return 0;
+            out[n++] = (uint8_t)((high << 4) | digit);
+            high = -1;
+        }
+    }
+    if (high >= 0) return 0;
+    *count = n;
+    return 1;
+}
+
+/* Strong overrides for the weak default hooks linked from generated C. */
+int guest_int(GuestState *s, uint8_t *mem, uint32_t mem_len, uint8_t int_num) {
+    (void)mem;
+    (void)mem_len;
+    g_int_count++;
+    printf("INT num=0x%02X ip=0x%04X ax=0x%04X ds=0x%04X count=%u unhandled\n",
+           int_num, s ? s->ip : 0, s ? s->ax : 0, s ? s->ds : 0, g_int_count);
+    fflush(stdout);
+    return 0; /* Explicitly fail-closed; do not guess DOS/BIOS semantics. */
+}
+
+int guest_port_in8(GuestState *s, uint16_t port, uint8_t *out_value) {
+    int rc = (s && s->io) ? (int)guest_io_in8(s->io, port, out_value)
+                          : (int)GUEST_IO_ERR_INVALID_ARGUMENT;
+    printf("PORT IN8 port=0x%04X value=0x%02X status=%d ip=0x%04X\n",
+           port, (out_value && rc == GUEST_IO_OK) ? *out_value : 0, rc, s ? s->ip : 0);
+    fflush(stdout);
+    return rc;
+}
+int guest_port_out8(GuestState *s, uint16_t port, uint8_t value) {
+    int rc = (s && s->io) ? (int)guest_io_out8(s->io, port, value)
+                          : (int)GUEST_IO_ERR_INVALID_ARGUMENT;
+    printf("PORT OUT8 port=0x%04X value=0x%02X status=%d ip=0x%04X\n",
+           port, value, rc, s ? s->ip : 0);
+    fflush(stdout);
+    return rc;
+}
+
+int main(int argc, char **argv) {
+    const size_t mem_len = GUEST_MEM_MIN_SIZE;
+    unsigned long load_segment_ul = 0x1000;
+    const char *exe_path;
+    const char *io_text = "-";
+    FILE *file = NULL;
+    uint8_t *file_bytes = NULL;
+    uint8_t *mem = NULL;
+    uint8_t samples[4096];
+    size_t sample_count = 0;
+    long file_size;
+    size_t header_size;
+    size_t image_size;
+    uint16_t reloc_count, reloc_table_off;
+    uint16_t mz_cs, mz_ip, mz_ss, mz_sp;
+    uint32_t load_phys;
+    uint32_t entry_linear;
+    uint32_t psp_phys;
+    GuestIoState io;
+    GuestIoEvent event_log[EVENT_CAPACITY];
+    GuestState s;
+    unsigned i;
+    int result = 2;
+
+    if (argc < 2 || argc > 4) {
+        fprintf(stderr, "usage: %s <VIKINGS.EXE> [load-segment] [io201-hex|-]\n", argv[0]);
+        return 2;
+    }
+    exe_path = argv[1];
+    if (argc >= 3 && !parse_number(argv[2], &load_segment_ul)) {
+        fprintf(stderr, "invalid load segment: %s\n", argv[2]);
+        return 2;
+    }
+    if (argc >= 4) io_text = argv[3];
+    if (load_segment_ul < 0x10 || load_segment_ul > 0xE000) {
+        fprintf(stderr, "load segment outside safe real-mode range: 0x%lX\n", load_segment_ul);
+        return 2;
+    }
+    if (!parse_hex_samples(io_text, samples, sizeof(samples), &sample_count)) {
+        fprintf(stderr, "invalid 0x201 sample list (use even hex digits, commas/spaces, or '-'): %s\n", io_text);
+        return 2;
+    }
+
+    file = fopen(exe_path, "rb");
+    if (!file || fseek(file, 0, SEEK_END) != 0 || (file_size = ftell(file)) < 0 ||
+        fseek(file, 0, SEEK_SET) != 0) {
+        fprintf(stderr, "cannot open/read EXE: %s\n", exe_path);
+        if (file) fclose(file);
+        return 2;
+    }
+    if ((unsigned long)file_size < 0x1C) {
+        fprintf(stderr, "file too small for MZ header\n");
+        fclose(file);
+        return 2;
+    }
+    file_bytes = (uint8_t *)malloc((size_t)file_size);
+    if (!file_bytes || fread(file_bytes, 1, (size_t)file_size, file) != (size_t)file_size) {
+        fprintf(stderr, "failed to read EXE\n");
+        fclose(file);
+        free(file_bytes);
+        return 2;
+    }
+    fclose(file);
+    file = NULL;
+
+    if (file_bytes[0] != 'M' || file_bytes[1] != 'Z') {
+        fprintf(stderr, "input is not an MZ executable\n");
+        goto cleanup;
+    }
+    header_size = (size_t)u16le(file_bytes + 8) * 16u;
+    reloc_count = u16le(file_bytes + 6);
+    reloc_table_off = u16le(file_bytes + 0x18);
+    mz_ip = u16le(file_bytes + 0x14);
+    mz_cs = u16le(file_bytes + 0x16);
+    mz_sp = u16le(file_bytes + 0x10);
+    mz_ss = u16le(file_bytes + 0x0E);
+    if (header_size < 0x1C || header_size > (size_t)file_size ||
+        (size_t)reloc_table_off + (size_t)reloc_count * 4u > header_size) {
+        fprintf(stderr, "invalid MZ header/relocation table bounds\n");
+        goto cleanup;
+    }
+    image_size = (size_t)file_size - header_size;
+    load_phys = (uint32_t)load_segment_ul << 4;
+    if (load_phys > mem_len || image_size > mem_len - load_phys) {
+        fprintf(stderr, "load image does not fit guest 1 MiB memory at segment 0x%04lX\n", load_segment_ul);
+        goto cleanup;
+    }
+    if (load_segment_ul + mz_cs > 0xFFFFu || load_segment_ul + mz_ss > 0xFFFFu) {
+        fprintf(stderr, "initial segment relocation overflows 16 bits\n");
+        goto cleanup;
+    }
+    entry_linear = (uint32_t)mz_cs * 16u + mz_ip;
+    if (entry_linear > 0xFFFFu) {
+        fprintf(stderr, "flattened MZ entry 0x%X is outside current discovered-entry range\n", entry_linear);
+        goto cleanup;
+    }
+
+    mem = (uint8_t *)calloc(1, mem_len);
+    if (!mem) {
+        fprintf(stderr, "guest memory allocation failed\n");
+        goto cleanup;
+    }
+    memcpy(mem + load_phys, file_bytes + header_size, image_size);
+
+    /* DOS MZ relocation: add the chosen load segment to each relocated word. */
+    for (i = 0; i < reloc_count; ++i) {
+        const uint8_t *entry = file_bytes + reloc_table_off + (size_t)i * 4u;
+        uint16_t off = u16le(entry);
+        uint16_t seg = u16le(entry + 2);
+        uint32_t target = (uint32_t)seg * 16u + off;
+        uint16_t value;
+        if (target + 2u > image_size) {
+            fprintf(stderr, "relocation %u target 0x%X outside load image\n", i, target);
+            goto cleanup;
+        }
+        value = u16le(mem + load_phys + target);
+        put_u16le(mem + load_phys + target, (uint16_t)(value + (uint16_t)load_segment_ul));
+    }
+
+    /* Minimal PSP signature and end-of-allocation marker for startup probes. */
+    psp_phys = (uint32_t)(load_segment_ul - 0x10u) << 4;
+    if (psp_phys + 4u < mem_len) {
+        mem[psp_phys] = 0xCD;
+        mem[psp_phys + 1u] = 0x20;
+        put_u16le(mem + psp_phys + 2u, (uint16_t)(load_segment_ul + (image_size + 15u) / 16u));
+    }
+
+    guest_reset(&s);
+    s.cs = (uint16_t)(load_segment_ul + mz_cs);
+    s.ip = (uint16_t)entry_linear; /* Generated labels use load-image-relative linear offsets. */
+    s.ss = (uint16_t)(load_segment_ul + mz_ss);
+    s.sp = mz_sp;
+    s.ds = (uint16_t)(load_segment_ul - 0x10u); /* DOS enters with DS=ES=PSP. */
+    s.es = s.ds;
+
+    (void)guest_io_init_scripted(&io, sample_count ? samples : NULL, sample_count,
+                                 NULL, 0, 0, event_log, EVENT_CAPACITY);
+    s.io = &io;
+
+    printf("START exe=%s load_segment=0x%04lX load_phys=0x%05X image_size=0x%zX\n",
+           exe_path, load_segment_ul, load_phys, image_size);
+    printf("MZ cs:ip=%04X:%04X ss:sp=%04X:%04X flattened_entry=0x%04X ds=es=0x%04X\n",
+           mz_cs, mz_ip, mz_ss, mz_sp, s.ip, s.ds);
+    printf("IO201 samples=%zu; empty sample list fails closed on IN 0x0201\n", sample_count);
+    fflush(stdout);
+
+    discovered_entry(&s, mem, mem_len);
+
+    printf("HALT halted=%u error_code=0x%04X ip=0x%04X cs=0x%04X ds=0x%04X es=0x%04X ss=0x%04X fs=0x%04X gs=0x%04X\n",
+           s.halted, s.error_code, s.ip, s.cs, s.ds, s.es, s.ss, s.fs, s.gs);
+    printf("REGS AX=%04X BX=%04X CX=%04X DX=%04X SI=%04X DI=%04X BP=%04X SP=%04X FLAGS ZF=%u SF=%u PF=%u CF=%u OF=%u IF=%u IRQ_SHADOW=%u\n",
+           s.ax, s.bx, s.cx, s.dx, s.si, s.di, s.bp, s.sp, s.zf, s.sf, s.pf, s.cf, s.of, s.iflag, s.irq_shadow);
+    printf("COUNTS ints=%u port_in=%zu port_out=%zu port_events=%zu io_status=%d\n",
+           g_int_count, io.input_count, io.output_count, io.event_log_count, (int)io.status);
+    for (i = 0; i < io.event_log_count; ++i) {
+        const GuestIoEvent *event = &io.event_log[i];
+        printf("PORT_EVENT index=%u kind=%s port=0x%04X value=0x%02X\n", i,
+               event->kind == GUEST_IO_EVENT_IN ? "IN" : "OUT", event->port, event->value);
+    }
+    fflush(stdout);
+    result = (s.halted && s.error_code == 0) ? 0 : (s.halted ? 3 : 4);
+
+cleanup:
+    if (file) fclose(file);
+    free(mem);
+    free(file_bytes);
+    return result;
+}

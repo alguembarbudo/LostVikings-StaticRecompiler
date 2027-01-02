@@ -21,6 +21,7 @@ cargo run -q -p lv1-static-recomp -- emit-c --candidate-k | Set-Content -Encodin
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "F8 F9 FA FB C3" --start 0x0100 --end 0x0104 --name candidate_flags | Set-Content -Encoding UTF8 out/generated_candidate_flags.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 8B 0E AA 00 89 0E AC 00 8B D9 8B C3 C3" --start 0x100 --end 0x10F --name cand_regs | Set-Content -Encoding UTF8 out/generated_cand_regs.c
 cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "BA 01 02 B8 AA 00 EE EC C3" --start 0x100 --end 0x108 --name cand_io | Set-Content -Encoding UTF8 out/generated_cand_io.c
+cargo run -q -p lv1-static-recomp -- emit-c --bytes-hex "B8 00 20 8E E0 B8 00 30 8E E8 BB 34 12 64 C7 07 EF BE 64 8B 07 65 C7 07 5A A5 65 8B 07 0F A0 B8 00 00 8E E0 0F A1 0F A8 B8 00 00 8E E8 0F A9 BA 01 02 B0 FF EE EC C3" --start 0x0100 --end 0x0136 --name candidate_fs_gs_io | Set-Content -Encoding UTF8 out/generated_fs_gs_io.c
 
 Write-Host "== host compile+run differential =="
 $mingw = "C:\devkitPro\msys2\mingw64\bin\gcc.exe"
@@ -49,6 +50,13 @@ if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (regs)" }
 & $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_io.c out/generated_cand_io.c -o out/test_candidate_io_host.exe
 if ($LASTEXITCODE -ne 0) { throw "host compile failed (io)" }
 & .\out\test_candidate_io_host.exe
+
+Write-Host "== FS/GS segment ops + scripted 0x201 I/O differential =="
+& $mingw -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -Iout tests/differential/test_runtime_fs_gs_io.c out/generated_fs_gs_io.c -o out/test_runtime_fs_gs_io_host.exe
+if ($LASTEXITCODE -ne 0) { throw "host compile failed (FS/GS + 0x201)" }
+& .\out\test_runtime_fs_gs_io_host.exe
+if ($LASTEXITCODE -ne 0) { throw "FS/GS + 0x201 differential tests failed" }
+
 if ($LASTEXITCODE -ne 0) { throw "host differential tests failed (io)" }
 
 & $mingw -O2 -Wall -Wextra -std=c11 -Iruntime -Iout tests/differential/test_candidate_79fb.c out/generated_candidate_79fb.c -o out/test_candidate_79fb_host.exe
@@ -98,6 +106,12 @@ if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (flags)" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_cand_regs.c -o out/generated_cand_regs.aarch64.o
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (regs)" }
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_cand_io.c -o out/generated_cand_io.aarch64.o
+
+& $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -Iout -c out/generated_fs_gs_io.c -o out/generated_fs_gs_io.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "AArch64 generated C compile failed (FS/GS + 0x201)" }
+& $a64 -O2 -Wall -Wextra -Werror -std=c11 -Iruntime -c tests/differential/test_runtime_fs_gs_io.c -o out/test_runtime_fs_gs_io.aarch64.o
+if ($LASTEXITCODE -ne 0) { throw "AArch64 FS/GS + 0x201 test compile failed" }
+
 if ($LASTEXITCODE -ne 0) { throw "aarch64 generated C compile failed (io)" }
 
 & $a64 -O2 -Wall -Wextra -std=c11 -Iruntime -Iout -c out/generated_candidate_79fb.c -o out/generated_candidate_79fb.aarch64.o
